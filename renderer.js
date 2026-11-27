@@ -197,6 +197,12 @@ function showTabMenu(event, tab, startRename) {
   addItem('Rename tab', startRename);
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
+  addItem('Open in split view', () => {
+    const otherPane = tab.pane === 'left' ? 'right' : 'left';
+    setSplitMode(true, false);
+    createTab(tab.url, otherPane);
+  });
+  addSeparator();
   addItem('Close tabs to the left', () => {
     closeTabs(paneTabs.slice(0, tabIndex), tab.pane);
   }, tabIndex === 0);
@@ -378,18 +384,22 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 });
 
 /* ── Split view ──────────────────────────────────────── */
-btnSplit.addEventListener('click', () => {
-  splitMode = !splitMode;
+function setSplitMode(enabled, createDefaultTab = true) {
+  splitMode = enabled;
   btnSplit.classList.toggle('active', splitMode);
   paneRight.classList.toggle('hidden', !splitMode);
 
-  if (splitMode && !tabs.some(t => t.pane === 'right')) {
+  if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
     createTab(START_PAGE_URL, 'right');
   } else if (!splitMode) {
     activePane = 'left';
     const lt = tabs.find(t => t.pane === 'left');
     if (lt) activateTab(lt.id);
   }
+}
+
+btnSplit.addEventListener('click', () => {
+  setSplitMode(!splitMode);
 });
 
 /* ── boot ────────────────────────────────────────────── */
