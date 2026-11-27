@@ -12,6 +12,7 @@ const urlInput = document.getElementById('url-input');
 const btnBack = document.getElementById('btn-back');
 const btnForward = document.getElementById('btn-forward');
 const btnReload = document.getElementById('btn-reload');
+const btnHome = document.getElementById('btn-home');
 const btnSplit = document.getElementById('btn-split');
 
 let tabs = [];
@@ -146,9 +147,7 @@ function renderTabs() {
     titleSpan.className = 'tab-title';
     titleSpan.textContent = tab.customTitle || tab.title;
 
-    // Double-click to rename tab
-    titleSpan.addEventListener('dblclick', (e) => {
-      e.stopPropagation();
+    const startRename = () => {
       const input = document.createElement('input');
       input.className = 'tab-rename-input';
       input.value = tab.customTitle || tab.title;
@@ -168,6 +167,17 @@ function renderTabs() {
       el.replaceChild(input, titleSpan);
       input.focus();
       input.select();
+    };
+
+    // Double-click or right-click to rename tab
+    titleSpan.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      startRename();
+    });
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startRename();
     });
 
     const closeBtn = document.createElement('span');
@@ -233,6 +243,11 @@ window.addEventListener('wheel', (e) => {
 btnReload.addEventListener('click', () => {
   const tab = tabs.find((t) => t.id === activeTabId);
   if (tab) tab.webview.reload();
+});
+
+btnHome.addEventListener('click', () => {
+  const tab = tabs.find((t) => t.id === activeTabId);
+  if (tab) tab.webview.loadURL(START_PAGE_URL);
 });
 
 btnSplit.addEventListener('click', () => {
