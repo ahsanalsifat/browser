@@ -104,8 +104,8 @@ function hideSuggestions() {
   selectedSuggestionIndex = -1;
 }
 
-function renderSuggestions() {
-  suggestionItems = makeSuggestions(urlInput.value);
+function renderSuggestionOptions(items) {
+  suggestionItems = items;
   urlSuggestions.replaceChildren();
   selectedSuggestionIndex = -1;
   if (!suggestionItems.length) {
@@ -132,6 +132,10 @@ function renderSuggestions() {
   });
   urlSuggestions.hidden = false;
   urlInput.setAttribute('aria-expanded', 'true');
+}
+
+function renderSuggestions() {
+  renderSuggestionOptions(makeSuggestions(urlInput.value));
 }
 
 function chooseSuggestion(index) {
@@ -449,7 +453,13 @@ urlForm.addEventListener('submit', e => {
 });
 
 urlInput.addEventListener('input', renderSuggestions);
-urlInput.addEventListener('focus', renderSuggestions);
+urlInput.addEventListener('focus', () => {
+  urlInput.select();
+  renderSuggestions();
+});
+urlInput.addEventListener('click', () => {
+  if (urlInput.value && urlInput.selectionStart === urlInput.selectionEnd) urlInput.select();
+});
 urlInput.addEventListener('blur', () => setTimeout(hideSuggestions, 120));
 urlInput.addEventListener('keydown', event => {
   if (event.key === 'ArrowDown' && !urlSuggestions.hidden) {
