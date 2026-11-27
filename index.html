@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Custom Browser</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -25,9 +26,22 @@
     </form>
 
     <div class="right-controls">
+      <button id="btn-add-link" title="Add a link to your start page">+ Link</button>
       <button id="btn-split" title="Toggle Split Screen">Split View</button>
     </div>
   </header>
+
+  <dialog id="add-link-dialog" class="add-link-dialog">
+    <form id="quick-add-form">
+      <h2>Add a link</h2>
+      <input id="quick-link-name" type="text" placeholder="Name (e.g. YouTube)" required />
+      <input id="quick-link-url" type="text" placeholder="URL (e.g. youtube.com)" required />
+      <div class="dialog-actions">
+        <button id="cancel-add-link" type="button">Cancel</button>
+        <button class="dialog-submit" type="submit">+ Add</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="tab-bar" class="tab-bar"></div>
 

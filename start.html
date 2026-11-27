@@ -186,9 +186,6 @@
 </head>
 <body>
   <div class="container">
-    <h1>Daily Links</h1>
-    <p class="subtitle">Click a card to open it. Hover to remove. Add your own below.</p>
-
     <div id="grid" class="grid"></div>
 
     <form id="add-form" class="add-form">
@@ -218,6 +215,16 @@
       } catch { return DEFAULT_LINKS; }
     }
     function save(links) { localStorage.setItem(KEY, JSON.stringify(links)); }
+
+    function addLink(link) {
+      if (!link.name || !link.url) return;
+      const links = load();
+      links.push(link);
+      save(links);
+      render();
+    }
+
+    window.addDailyLink = addLink;
 
     function colorFor(name) {
       let hash = 0;
@@ -316,13 +323,18 @@
       const name = document.getElementById('inp-name').value.trim();
       const url  = normalizeUrl(document.getElementById('inp-url').value);
       if (!name || !url) return;
-      const links = load();
-      links.push({ name, url });
-      save(links);
+      addLink({ name, url });
       document.getElementById('inp-name').value = '';
       document.getElementById('inp-url').value = '';
-      render();
     });
+
+    const query = new URLSearchParams(window.location.search);
+    const quickName = query.get('addName');
+    const quickUrl = query.get('addUrl');
+    if (quickName && quickUrl) {
+      addLink({ name: quickName, url: normalizeUrl(quickUrl) });
+      history.replaceState(null, '', window.location.pathname);
+    }
 
     render();
   </script>

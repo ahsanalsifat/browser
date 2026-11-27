@@ -14,6 +14,11 @@ const btnForward= document.getElementById('btn-forward');
 const btnReload = document.getElementById('btn-reload');
 const btnHome   = document.getElementById('btn-home');
 const btnSplit  = document.getElementById('btn-split');
+const btnAddLink = document.getElementById('btn-add-link');
+const addLinkDialog = document.getElementById('add-link-dialog');
+const quickAddForm = document.getElementById('quick-add-form');
+const quickLinkName = document.getElementById('quick-link-name');
+const quickLinkUrl = document.getElementById('quick-link-url');
 
 let tabs       = [];
 let activeTabId= null;
@@ -45,15 +50,24 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   const targetPane = pane === 'right' ? paneRight : paneLeft;
   targetPane.appendChild(webview);
 
-  const tab = { id, title: 'New Tab', customTitle: null, url, pane, webview };
+  const tab = { id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null };
 
   webview.addEventListener('page-title-updated', (e) => {
     tab.title = e.title || 'New Tab';
     renderTabs();
   });
 
+  webview.addEventListener('page-favicon-updated', (e) => {
+    if (e.favicons?.length) {
+      tab.favicon = e.favicons[0];
+      renderTabs();
+    }
+  });
+
   webview.addEventListener('did-navigate', (e) => {
     tab.url = e.url;
+    tab.favicon = null;
+    renderTabs();
     if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
   });
 
@@ -219,6 +233,18 @@ function renderTabs() {
     titleSpan.className = 'tab-title';
     titleSpan.textContent = tab.customTitle || tab.title;
 
+    const leadingControl = document.createElement('span');
+    leadingControl.className = 'tab-leading-control';
+    const favicon = document.createElement('img');
+    favicon.className = 'tab-favicon';
+    favicon.alt = '';
+    favicon.hidden = !tab.favicon;
+    if (tab.favicon) favicon.src = tab.favicon;
+    const fallbackIcon = document.createElement('span');
+    fallbackIcon.className = 'tab-favicon-fallback';
+    fallbackIcon.textContent = '🌐';
+    fallbackIcon.hidden = Boolean(tab.favicon);
+
     function startRename() {
       const inp = document.createElement('input');
       inp.className = 'tab-rename-input';
@@ -244,13 +270,24 @@ function renderTabs() {
       showTabMenu(e, tab, startRename);
     });
 
-    const closeBtn = document.createElement('span');
+    const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-close';
+    closeBtn.type = 'button';
     closeBtn.textContent = '×';
+    closeBtn.title = 'Close tab';
+    closeBtn.setAttribute('aria-label', 'Close tab');
     closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTab(tab.id); });
 
+    favicon.addEventListener('error', () => {
+      favicon.hidden = true;
+      fallbackIcon.hidden = false;
+    }, { once: true });
+
+    leadingControl.appendChild(favicon);
+    leadingControl.appendChild(fallbackIcon);
+    leadingControl.appendChild(closeBtn);
+    el.appendChild(leadingControl);
     el.appendChild(titleSpan);
-    el.appendChild(closeBtn);
     el.addEventListener('click', () => activateTab(tab.id));
     tabBar.appendChild(el);
   });
@@ -279,6 +316,46 @@ btnBack.addEventListener   ('click', goBack);
 btnForward.addEventListener('click', goForward);
 btnReload.addEventListener ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.reload(); });
 btnHome.addEventListener   ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.loadURL(START_PAGE_URL); });
+
+btnAddLink.addEventListener('click', () => {
+  addLinkDialog.showModal();
+  quickLinkName.focus();
+});
+
+document.getElementById('cancel-add-link').addEventListener('click', () => {
+  addLinkDialog.close();
+  quickAddForm.reset();
+});
+
+quickAddForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const link = {
+    name: quickLinkName.value.trim(),
+    url: normalizeUrl(quickLinkUrl.value)
+  };
+  if (!link.name || !link.url) return;
+
+  const homeTab = tabs.find(tab => tab.url.split('?')[0] === START_PAGE_URL);
+  if (homeTab) {
+    try {
+      await homeTab.webview.executeJavaScript(`window.addDailyLink(${JSON.stringify(link)})`);
+    } catch {
+      openStartPageWithLink(link);
+    }
+  } else {
+    openStartPageWithLink(link);
+  }
+
+  addLinkDialog.close();
+  quickAddForm.reset();
+});
+
+function openStartPageWithLink(link) {
+  const addUrl = new URL(START_PAGE_URL);
+  addUrl.searchParams.set('addName', link.name);
+  addUrl.searchParams.set('addUrl', link.url);
+  createTab(addUrl.href, activePane);
+}
 
 /* ── Swipe from toolbar area ─────────────────────────── */
 ipcRenderer.on('trackpad-swipe', (_e, dir) => {
