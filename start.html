@@ -73,6 +73,13 @@
       color: #fff;
       box-shadow: 0 4px 14px rgba(0,0,0,0.15);
       flex-shrink: 0;
+      overflow: hidden;
+      background: #f0f0f5;
+    }
+    .card-icon img {
+      width: 52px;
+      height: 52px;
+      object-fit: contain;
     }
 
     .card-title {
@@ -209,8 +216,27 @@
 
         const icon = document.createElement('div');
         icon.className = 'card-icon';
-        icon.style.background = colorFor(link.name);
-        icon.textContent = link.name[0].toUpperCase();
+
+        // Try to load the real site favicon via Google's favicon service
+        const domain = (() => {
+          try { return new URL(link.url).hostname; } catch { return ''; }
+        })();
+
+        if (domain) {
+          const img = document.createElement('img');
+          img.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
+          img.alt = link.name;
+          img.onerror = () => {
+            // fallback to coloured letter if favicon fails to load
+            icon.removeChild(img);
+            icon.style.background = colorFor(link.name);
+            icon.textContent = link.name[0].toUpperCase();
+          };
+          icon.appendChild(img);
+        } else {
+          icon.style.background = colorFor(link.name);
+          icon.textContent = link.name[0].toUpperCase();
+        }
 
         const title = document.createElement('div');
         title.className = 'card-title';
