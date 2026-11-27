@@ -108,14 +108,102 @@ function activateTab(id) {
 
 /* ── close tab ───────────────────────────────────────── */
 function closeTab(id) {
-  const idx = tabs.findIndex(t => t.id === id);
-  if (idx === -1) return;
-  const [removed] = tabs.splice(idx, 1);
-  removed.webview.remove();
+  const tab = tabs.find(t => t.id === id);
+  if (tab) closeTabs([tab], tab.pane);
+}
 
-  if (!tabs.length) { createTab(); return; }
-  if (activeTabId === id) activateTab(tabs[Math.min(idx, tabs.length - 1)].id);
-  else renderTabs();
+function closeTabs(tabsToClose, fallbackPane = activePane) {
+  if (!tabsToClose.length) return;
+
+  const closingIds = new Set(tabsToClose.map(tab => tab.id));
+  const activeTabWasClosed = closingIds.has(activeTabId);
+  tabsToClose.forEach(tab => tab.webview.remove());
+  tabs = tabs.filter(tab => !closingIds.has(tab.id));
+
+  if (!tabs.length) {
+    activeTabId = null;
+    createTab(START_PAGE_URL, fallbackPane);
+    return;
+  }
+
+  if (activeTabWasClosed) {
+    const replacement = tabs.find(tab => tab.pane === fallbackPane) || tabs[0];
+    activateTab(replacement.id);
+  } else {
+    renderTabs();
+  }
+}
+
+function showTabMenu(event, tab, startRename) {
+  document.querySelector('.tab-context-menu')?.remove();
+
+  const menu = document.createElement('div');
+  menu.className = 'tab-context-menu';
+  menu.setAttribute('role', 'menu');
+
+  function addItem(label, action, disabled = false, danger = false) {
+    const item = document.createElement('button');
+    item.className = 'tab-context-menu-item' + (danger ? ' danger' : '');
+    item.type = 'button';
+    item.textContent = label;
+    item.setAttribute('role', 'menuitem');
+    item.disabled = disabled;
+    item.addEventListener('click', () => {
+      closeMenu();
+      action();
+    });
+    menu.appendChild(item);
+  }
+
+  function addSeparator() {
+    const separator = document.createElement('div');
+    separator.className = 'tab-context-menu-separator';
+    menu.appendChild(separator);
+  }
+
+  function closeMenu() {
+    menu.remove();
+    document.removeEventListener('pointerdown', onOutsidePointerDown);
+    document.removeEventListener('keydown', onMenuKeyDown);
+  }
+
+  function onOutsidePointerDown(pointerEvent) {
+    if (!menu.contains(pointerEvent.target)) closeMenu();
+  }
+
+  function onMenuKeyDown(keyEvent) {
+    if (keyEvent.key === 'Escape') {
+      closeMenu();
+    }
+  }
+
+  const paneTabs = tabs.filter(item => item.pane === tab.pane);
+  const tabIndex = paneTabs.findIndex(item => item.id === tab.id);
+
+  addItem('Rename tab', startRename);
+  addItem('Close tab', () => closeTab(tab.id));
+  addSeparator();
+  addItem('Close tabs to the left', () => {
+    closeTabs(paneTabs.slice(0, tabIndex), tab.pane);
+  }, tabIndex === 0);
+  addItem('Close tabs to the right', () => {
+    closeTabs(paneTabs.slice(tabIndex + 1), tab.pane);
+  }, tabIndex === paneTabs.length - 1);
+  addSeparator();
+  addItem('Close all tabs', () => closeTabs([...tabs], tab.pane), false, true);
+
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  document.body.appendChild(menu);
+
+  const left = Math.max(8, Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 8));
+  const top = Math.max(8, Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+
+  document.addEventListener('pointerdown', onOutsidePointerDown);
+  document.addEventListener('keydown', onMenuKeyDown);
+  menu.querySelector('button:not(:disabled)')?.focus();
 }
 
 /* ── render tab bar ──────────────────────────────────── */
@@ -125,7 +213,7 @@ function renderTabs() {
   tabs.forEach(tab => {
     const el = document.createElement('div');
     el.className = `tab ${tab.id === activeTabId ? 'active' : ''}`;
-    el.title = 'Right-click or double-click to rename';
+    el.title = 'Right-click for tab options; double-click to rename';
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'tab-title';
@@ -151,7 +239,10 @@ function renderTabs() {
     }
 
     titleSpan.addEventListener('dblclick', e => { e.stopPropagation(); startRename(); });
-    el.addEventListener('contextmenu', e => { e.preventDefault(); startRename(); });
+    el.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showTabMenu(e, tab, startRename);
+    });
 
     const closeBtn = document.createElement('span');
     closeBtn.className = 'tab-close';
