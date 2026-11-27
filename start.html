@@ -193,6 +193,14 @@
       return COLORS[hash % COLORS.length];
     }
 
+    function knownBrandFor(url) {
+      let host = '';
+      try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch {}
+      if (host === 'google.com' || host.endsWith('.google.com')) return 'google';
+      if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') return 'youtube';
+      return '';
+    }
+
     function normalizeUrl(raw) {
       const t = raw.trim();
       return /^https?:\/\//i.test(t) ? t : `https://${t}`;
@@ -222,13 +230,25 @@
           try { return new URL(link.url).hostname; } catch { return ''; }
         })();
 
-        if (domain) {
+        const brand = knownBrandFor(link.url);
+        if (brand) {
+          const img = document.createElement('img');
+          img.src = brand === 'google' ? 'assets/google.svg' : 'assets/youtube.svg';
+          img.alt = `${brand === 'google' ? 'Google' : 'YouTube'} logo`;
+          icon.style.background = '#fff';
+          icon.style.boxShadow = 'none';
+          img.onerror = () => {
+            img.remove();
+            icon.style.background = colorFor(link.name);
+            icon.textContent = link.name[0].toUpperCase();
+          };
+          icon.appendChild(img);
+        } else if (domain) {
           const img = document.createElement('img');
           img.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
           img.alt = link.name;
           img.onerror = () => {
-            // fallback to coloured letter if favicon fails to load
-            icon.removeChild(img);
+            img.remove();
             icon.style.background = colorFor(link.name);
             icon.textContent = link.name[0].toUpperCase();
           };
