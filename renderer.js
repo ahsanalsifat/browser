@@ -1,7 +1,8 @@
 const { ipcRenderer } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
-const START_PAGE_URL = `file://${path.join(__dirname, 'start.html')}`;
+const START_PAGE_URL = pathToFileURL(path.join(__dirname, 'start.html')).href;
 
 const tabBar = document.getElementById('tab-bar');
 const paneLeft = document.getElementById('pane-left');
@@ -68,6 +69,25 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     if (tab.id === activeTabId) {
       urlInput.value = formatDisplayUrl(e.url);
     }
+  });
+
+  // Enable 2-finger horizontal trackpad swipe inside the webview
+  webview.addEventListener('dom-ready', () => {
+    webview.executeJavaScript(`
+      if (!window.__swipeNavAttached) {
+        window.__swipeNavAttached = true;
+        let lastSwipe = 0;
+        window.addEventListener('wheel', (e) => {
+          const now = Date.now();
+          if (now - lastSwipe < 500) return;
+          if (Math.abs(e.deltaX) > 45 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 2) {
+            lastSwipe = now;
+            if (e.deltaX < 0) history.back();
+            else history.forward();
+          }
+        }, { passive: true });
+      }
+    `).catch(() => {});
   });
 
   tabs.push(tab);
