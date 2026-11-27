@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Start Page</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #f5f5f7 0%, #e8ecf4 100%);
+      color: #1d1d1f;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 60px 24px;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #6e6e73;
+      margin-bottom: 28px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 14px;
+      padding: 18px 14px;
+      text-decoration: none;
+      color: #1d1d1f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+    }
+    .card-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: #007aff;
+      color: #fff;
+      font-weight: 600;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+    .remove-btn {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      border: none;
+      background: transparent;
+      color: #8e8e93;
+      font-size: 14px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    .card:hover .remove-btn {
+      opacity: 1;
+    }
+    .remove-btn:hover {
+      color: #ff3b30;
+    }
+    .add-form {
+      display: flex;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.85);
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .add-form input {
+      flex: 1;
+      height: 34px;
+      border: 1px solid #d2d2d7;
+      border-radius: 8px;
+      padding: 0 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .add-form input:focus {
+      border-color: #007aff;
+    }
+    .add-form button {
+      height: 34px;
+      padding: 0 16px;
+      border: none;
+      border-radius: 8px;
+      background: #007aff;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .add-form button:hover {
+      background: #0062cc;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Daily Links</h1>
+    <p class="subtitle">Your quick-access bookmarks. Add or remove links anytime.</p>
+
+    <div id="links-grid" class="grid"></div>
+
+    <form id="add-link-form" class="add-form">
+      <input id="link-name" type="text" placeholder="Name (e.g. YouTube)" required />
+      <input id="link-url" type="text" placeholder="URL (e.g. youtube.com)" required />
+      <button type="submit">Add Link</button>
+    </form>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'custom_browser_daily_links';
+    const DEFAULT_LINKS = [
+      { name: 'Google', url: 'https://www.google.com' },
+      { name: 'YouTube', url: 'https://www.youtube.com' },
+      { name: 'GitHub', url: 'https://github.com' }
+    ];
+
+    const grid = document.getElementById('links-grid');
+    const form = document.getElementById('add-link-form');
+    const nameInput = document.getElementById('link-name');
+    const urlInput = document.getElementById('link-url');
+
+    function loadLinks() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        return saved ? JSON.parse(saved) : DEFAULT_LINKS;
+      } catch {
+        return DEFAULT_LINKS;
+      }
+    }
+
+    function saveLinks(links) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
+    }
+
+    function normalizeUrl(raw) {
+      const trimmed = raw.trim();
+      return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    }
+
+    function render() {
+      const links = loadLinks();
+      grid.innerHTML = '';
+
+      links.forEach((link, index) => {
+        const card = document.createElement('a');
+        card.className = 'card';
+        card.href = link.url;
+
+        const icon = document.createElement('div');
+        icon.className = 'card-icon';
+        icon.textContent = (link.name[0] || '?').toUpperCase();
+
+        const title = document.createElement('div');
+        title.className = 'card-title';
+        title.textContent = link.name;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove-btn';
+        removeBtn.textContent = '×';
+        removeBtn.title = 'Remove link';
+        removeBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const updated = loadLinks().filter((_, i) => i !== index);
+          saveLinks(updated);
+          render();
+        });
+
+        card.appendChild(removeBtn);
+        card.appendChild(icon);
+        card.appendChild(title);
+        grid.appendChild(card);
+      });
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = nameInput.value.trim();
+      const url = normalizeUrl(urlInput.value);
+      if (!name || !url) return;
+
+      const links = loadLinks();
+      links.push({ name, url });
+      saveLinks(links);
+
+      nameInput.value = '';
+      urlInput.value = '';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

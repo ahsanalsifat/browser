@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="toolbar">
+    <div class="nav-controls">
+      <button id="btn-back" title="Back">&#8592;</button>
+      <button id="btn-forward" title="Forward">&#8594;</button>
+      <button id="btn-reload" title="Reload">&#8635;</button>
+    </div>
+
+    <form id="url-form" class="url-bar-wrap">
+      <input
+        id="url-input"
+        type="text"
+        placeholder="Search or enter website name"
+        autocomplete="off"
+      />
+    </form>
+
+    <div class="right-controls">
+      <button id="btn-split" title="Toggle Split Screen">Split View</button>
+    </div>
+  </header>
+
+  <div id="tab-bar" class="tab-bar"></div>
+
+  <main id="viewport" class="viewport">
+    <div id="pane-left" class="pane active-pane"></div>
+    <div id="pane-right" class="pane hidden"></div>
+  </main>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
