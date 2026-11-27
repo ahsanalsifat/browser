@@ -1,6 +1,51 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
+const https = require('https');
+
+ipcMain.handle('search-suggestions', (_event, rawQuery) => {
+  const query = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 160) : '';
+  if (!query) return [];
+
+  const requestUrl = `https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(query)}`;
+  return new Promise(resolve => {
+    let finished = false;
+    const finish = suggestions => {
+      if (finished) return;
+      finished = true;
+      resolve(suggestions);
+    };
+
+    const request = https.get(requestUrl, {
+      headers: { Accept: 'application/json', 'User-Agent': 'Custom-Browser' }
+    }, response => {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        response.resume();
+        finish([]);
+        return;
+      }
+
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => {
+        body += chunk;
+        if (body.length > 65536) request.destroy(new Error('Suggestion response too large'));
+      });
+      response.on('end', () => {
+        try {
+          const data = JSON.parse(body);
+          const suggestions = Array.isArray(data?.[1]) ? data[1] : [];
+          finish(suggestions.filter(item => typeof item === 'string').slice(0, 6));
+        } catch {
+          finish([]);
+        }
+      });
+    });
+
+    request.setTimeout(2500, () => request.destroy(new Error('Suggestion request timed out')));
+    request.on('error', () => finish([]));
+  });
+});
 
 function createWindow() {
   const win = new BrowserWindow({

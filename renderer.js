@@ -26,6 +26,8 @@ let activePane = 'left';
 let nextId     = 1;
 let suggestionItems = [];
 let selectedSuggestionIndex = -1;
+let suggestionRequestId = 0;
+let suggestionTimer = null;
 
 const HISTORY_KEY = 'cb_browser_history_v1';
 const START_PAGE_LINKS = [
@@ -134,8 +136,42 @@ function renderSuggestionOptions(items) {
   urlInput.setAttribute('aria-expanded', 'true');
 }
 
-function renderSuggestions() {
-  renderSuggestionOptions(makeSuggestions(urlInput.value));
+function renderSuggestions(fetchOnline = true) {
+  const query = urlInput.value.trim();
+  const requestId = ++suggestionRequestId;
+  clearTimeout(suggestionTimer);
+  renderSuggestionOptions(makeSuggestions(query));
+
+  const looksLikeAddress = /^https?:\/\//i.test(query) || /^[^\s@]+\.[^\s@]+$/.test(query);
+  if (!fetchOnline || query.length < 2 || looksLikeAddress || query.includes('@') || document.activeElement !== urlInput) return;
+
+  suggestionTimer = setTimeout(async () => {
+    try {
+      const predictions = await ipcRenderer.invoke('search-suggestions', query);
+      if (requestId !== suggestionRequestId || urlInput.value.trim() !== query || urlSuggestions.hidden) return;
+
+      const local = makeSuggestions(query);
+      const sites = local.filter(item => item.type === 'website');
+      const exactSearch = local.find(item => item.type === 'search');
+      const online = predictions.map(text => ({
+        title: text,
+        detail: 'Google Search',
+        url: `https://www.google.com/search?q=${encodeURIComponent(text)}`,
+        type: 'search'
+      }));
+      const seen = new Set();
+      const combined = [...sites.slice(0, 4), ...online, exactSearch].filter(item => {
+        if (!item) return false;
+        const key = item.title.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 9);
+      renderSuggestionOptions(combined);
+    } catch {
+      // Local history and saved-site suggestions remain available offline.
+    }
+  }, 180);
 }
 
 function chooseSuggestion(index) {
@@ -452,10 +488,10 @@ urlForm.addEventListener('submit', e => {
   }
 });
 
-urlInput.addEventListener('input', renderSuggestions);
+urlInput.addEventListener('input', () => renderSuggestions(true));
 urlInput.addEventListener('focus', () => {
   urlInput.select();
-  renderSuggestions();
+  renderSuggestions(false);
 });
 urlInput.addEventListener('click', () => {
   if (urlInput.value && urlInput.selectionStart === urlInput.selectionEnd) urlInput.select();
