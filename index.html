@@ -22,7 +22,12 @@
         type="text"
         placeholder="Search or enter website name"
         autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="url-suggestions"
+        aria-expanded="false"
       />
+      <div id="url-suggestions" class="url-suggestions" role="listbox" hidden></div>
     </form>
 
     <div class="right-controls">

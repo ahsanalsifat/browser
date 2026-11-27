@@ -9,6 +9,7 @@ const paneLeft  = document.getElementById('pane-left');
 const paneRight = document.getElementById('pane-right');
 const urlForm   = document.getElementById('url-form');
 const urlInput  = document.getElementById('url-input');
+const urlSuggestions = document.getElementById('url-suggestions');
 const btnBack   = document.getElementById('btn-back');
 const btnForward= document.getElementById('btn-forward');
 const btnReload = document.getElementById('btn-reload');
@@ -25,6 +26,15 @@ let activeTabId= null;
 let splitMode  = false;
 let activePane = 'left';
 let nextId     = 1;
+let suggestionItems = [];
+let selectedSuggestionIndex = -1;
+
+const HISTORY_KEY = 'cb_browser_history_v1';
+const START_PAGE_LINKS = [
+  { title: 'Google', url: 'https://www.google.com' },
+  { title: 'YouTube', url: 'https://www.youtube.com' },
+  { title: 'GitHub', url: 'https://github.com' }
+];
 
 /* ── helpers ─────────────────────────────────────────── */
 function normalizeUrl(raw) {
@@ -37,6 +47,113 @@ function normalizeUrl(raw) {
 
 function displayUrl(url) {
   return url.startsWith('file://') ? '' : url;
+}
+
+function readHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function saveVisitedPage(tab) {
+  if (!/^https?:\/\//i.test(tab.url)) return;
+  let host = '';
+  try { host = new URL(tab.url).hostname; } catch { return; }
+  const history = readHistory().filter(item => item.url !== tab.url);
+  history.unshift({ title: tab.title || host, url: tab.url, visitedAt: Date.now() });
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 100))); }
+  catch {}
+}
+
+function makeSuggestions(value) {
+  const query = value.trim().toLowerCase();
+  if (!query) return [];
+
+  const sites = [...START_PAGE_LINKS, ...readHistory()];
+  const seen = new Set();
+  const matches = [];
+  for (const item of sites) {
+    let host = '';
+    try { host = new URL(item.url).hostname; } catch { continue; }
+    const key = host.toLowerCase();
+    if (seen.has(key)) continue;
+    if (![item.title, item.url, host].some(text => text?.toLowerCase().includes(query))) continue;
+    seen.add(key);
+    matches.push({ title: item.title || host, detail: host, url: item.url, type: 'website' });
+    if (matches.length === 5) break;
+  }
+
+  if (!/\s/.test(value.trim()) && (value.includes('.') || /^https?:\/\//i.test(value.trim()))) {
+    const url = normalizeUrl(value);
+    let host = '';
+    try { host = new URL(url).hostname; } catch {}
+    if (host && !seen.has(host.toLowerCase())) {
+      matches.push({ title: host, detail: 'Open website', url, type: 'website' });
+    }
+  }
+
+  matches.push({
+    title: `Search Google for “${value.trim()}”`,
+    detail: 'Search',
+    url: `https://www.google.com/search?q=${encodeURIComponent(value.trim())}`,
+    type: 'search'
+  });
+  return matches;
+}
+
+function hideSuggestions() {
+  urlSuggestions.hidden = true;
+  urlInput.setAttribute('aria-expanded', 'false');
+  selectedSuggestionIndex = -1;
+}
+
+function renderSuggestions() {
+  suggestionItems = makeSuggestions(urlInput.value);
+  urlSuggestions.replaceChildren();
+  selectedSuggestionIndex = -1;
+  if (!suggestionItems.length) {
+    hideSuggestions();
+    return;
+  }
+
+  suggestionItems.forEach((item, index) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'url-suggestion';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    const title = document.createElement('span');
+    title.className = 'url-suggestion-title';
+    title.textContent = item.title;
+    const detail = document.createElement('span');
+    detail.className = 'url-suggestion-detail';
+    detail.textContent = item.detail;
+    option.append(title, detail);
+    option.addEventListener('pointerdown', event => event.preventDefault());
+    option.addEventListener('click', () => chooseSuggestion(index));
+    urlSuggestions.appendChild(option);
+  });
+  urlSuggestions.hidden = false;
+  urlInput.setAttribute('aria-expanded', 'true');
+}
+
+function chooseSuggestion(index) {
+  const item = suggestionItems[index];
+  if (!item) return;
+  urlInput.value = item.url;
+  const tab = tabs.find(item => item.id === activeTabId);
+  if (tab) tab.webview.loadURL(item.url);
+  hideSuggestions();
+}
+
+function highlightSuggestion(index) {
+  const options = [...urlSuggestions.querySelectorAll('.url-suggestion')];
+  if (!options.length) return;
+  selectedSuggestionIndex = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => {
+    const selected = optionIndex === selectedSuggestionIndex;
+    option.setAttribute('aria-selected', String(selected));
+    if (selected) option.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 /* ── tab creation ─────────────────────────────────────── */
@@ -57,6 +174,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   webview.addEventListener('page-title-updated', (e) => {
     tab.title = e.title || 'New Tab';
+    saveVisitedPage(tab);
     renderTabs();
   });
 
@@ -69,6 +187,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   webview.addEventListener('did-navigate', (e) => {
     tab.url = e.url;
+    saveVisitedPage(tab);
     tab.favicon = null;
     renderTabs();
     animateHistoryNavigation(tab);
@@ -319,7 +438,27 @@ function renderTabs() {
 urlForm.addEventListener('submit', e => {
   e.preventDefault();
   const tab = tabs.find(t => t.id === activeTabId);
-  if (tab) tab.webview.loadURL(normalizeUrl(urlInput.value));
+  if (selectedSuggestionIndex >= 0) {
+    chooseSuggestion(selectedSuggestionIndex);
+  } else if (tab) {
+    hideSuggestions();
+    tab.webview.loadURL(normalizeUrl(urlInput.value));
+  }
+});
+
+urlInput.addEventListener('input', renderSuggestions);
+urlInput.addEventListener('focus', renderSuggestions);
+urlInput.addEventListener('blur', () => setTimeout(hideSuggestions, 120));
+urlInput.addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown' && !urlSuggestions.hidden) {
+    event.preventDefault();
+    highlightSuggestion(selectedSuggestionIndex + 1);
+  } else if (event.key === 'ArrowUp' && !urlSuggestions.hidden) {
+    event.preventDefault();
+    highlightSuggestion(selectedSuggestionIndex < 0 ? suggestionItems.length - 1 : selectedSuggestionIndex - 1);
+  } else if (event.key === 'Escape') {
+    hideSuggestions();
+  }
 });
 
 /* ── nav buttons ──────────────────────────────────────── */
