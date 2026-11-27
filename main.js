@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
@@ -19,6 +19,12 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, 'index.html'));
 
+  // Forward start-page link clicks to the renderer
+  ipcMain.on('start-page-navigate', (event, url) => {
+    win.webContents.send('start-page-navigate', url);
+  });
+
+  // Forward macOS trackpad swipes
   win.on('swipe', (_event, direction) => {
     if (direction === 'left' || direction === 'right') {
       win.webContents.send('trackpad-swipe', direction);
@@ -28,20 +34,13 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
-
-  if (app.isPackaged) {
-    autoUpdater.checkForUpdatesAndNotify();
-  }
+  if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+  if (process.platform !== 'darwin') app.quit();
 });

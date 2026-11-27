@@ -2,197 +2,215 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Start Page</title>
+  <title>Daily Links</title>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(135deg, #f5f5f7 0%, #e8ecf4 100%);
-      color: #1d1d1f;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(145deg, #f0f4ff 0%, #e8ecf4 100%);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 60px 24px;
+      padding: 50px 24px 40px;
+      color: #1d1d1f;
     }
-    .container {
-      width: 100%;
-      max-width: 720px;
-    }
+
     h1 {
-      font-size: 28px;
-      font-weight: 600;
-      margin-bottom: 8px;
+      font-size: 32px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      letter-spacing: -0.5px;
     }
+
     .subtitle {
       font-size: 14px;
       color: #6e6e73;
-      margin-bottom: 28px;
+      margin-bottom: 36px;
     }
+
+    .container { width: 100%; max-width: 760px; }
+
+    /* ---- Grid of link cards ---- */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 14px;
-      margin-bottom: 28px;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 18px;
+      margin-bottom: 32px;
     }
+
     .card {
       position: relative;
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(0, 0, 0, 0.06);
-      border-radius: 14px;
-      padding: 18px 14px;
-      text-decoration: none;
-      color: #1d1d1f;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 24px 12px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.07);
       transition: transform 0.15s ease, box-shadow 0.15s ease;
+      border: 1px solid rgba(0,0,0,0.05);
+      user-select: none;
     }
+
     .card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+      transform: translateY(-3px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.11);
     }
+
     .card-icon {
-      width: 68px;
-      height: 68px;
-      border-radius: 16px;
-      background: #007aff;
-      color: #fff;
-      font-weight: 700;
-      font-size: 30px;
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 12px rgba(0, 122, 255, 0.25);
+      font-size: 32px;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+      flex-shrink: 0;
     }
+
     .card-title {
       font-size: 13px;
-      font-weight: 500;
+      font-weight: 600;
       text-align: center;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       width: 100%;
     }
+
     .remove-btn {
       position: absolute;
-      top: 6px;
-      right: 8px;
+      top: 7px;
+      right: 10px;
+      background: rgba(0,0,0,0.08);
       border: none;
-      background: transparent;
-      color: #8e8e93;
-      font-size: 14px;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      font-size: 13px;
+      line-height: 20px;
+      text-align: center;
       cursor: pointer;
       opacity: 0;
-      transition: opacity 0.15s ease, color 0.15s ease;
+      transition: opacity 0.15s, background 0.15s;
+      color: #333;
     }
-    .card:hover .remove-btn {
-      opacity: 1;
-    }
-    .remove-btn:hover {
-      color: #ff3b30;
-    }
+    .card:hover .remove-btn { opacity: 1; }
+    .remove-btn:hover { background: #ff3b30; color: #fff; }
+
+    /* ---- Add form ---- */
     .add-form {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
       display: flex;
       gap: 10px;
-      background: rgba(255, 255, 255, 0.85);
-      padding: 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(0, 0, 0, 0.06);
+      flex-wrap: wrap;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      border: 1px solid rgba(0,0,0,0.05);
     }
+
     .add-form input {
       flex: 1;
-      height: 34px;
-      border: 1px solid #d2d2d7;
-      border-radius: 8px;
-      padding: 0 10px;
+      min-width: 120px;
+      height: 36px;
+      border: 1.5px solid #d2d2d7;
+      border-radius: 9px;
+      padding: 0 12px;
       font-size: 13px;
       outline: none;
+      transition: border-color 0.15s;
     }
-    .add-form input:focus {
-      border-color: #007aff;
-    }
+    .add-form input:focus { border-color: #007aff; }
+
     .add-form button {
-      height: 34px;
-      padding: 0 16px;
-      border: none;
-      border-radius: 8px;
+      height: 36px;
+      padding: 0 18px;
       background: #007aff;
       color: #fff;
+      border: none;
+      border-radius: 9px;
       font-size: 13px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s;
     }
-    .add-form button:hover {
-      background: #0062cc;
-    }
+    .add-form button:hover { background: #005ecb; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>Daily Links</h1>
-    <p class="subtitle">Your quick-access bookmarks. Add or remove links anytime.</p>
+    <p class="subtitle">Click a card to open it. Hover to remove. Add your own below.</p>
 
-    <div id="links-grid" class="grid"></div>
+    <div id="grid" class="grid"></div>
 
-    <form id="add-link-form" class="add-form">
-      <input id="link-name" type="text" placeholder="Name (e.g. YouTube)" required />
-      <input id="link-url" type="text" placeholder="URL (e.g. youtube.com)" required />
-      <button type="submit">Add Link</button>
+    <form id="add-form" class="add-form">
+      <input id="inp-name" type="text" placeholder="Name  (e.g. YouTube)" />
+      <input id="inp-url"  type="text" placeholder="URL  (e.g. youtube.com)" />
+      <button type="submit">+ Add</button>
     </form>
   </div>
 
   <script>
-    const STORAGE_KEY = 'custom_browser_daily_links';
-    const DEFAULT_LINKS = [
-      { name: 'Google', url: 'https://www.google.com' },
-      { name: 'YouTube', url: 'https://www.youtube.com' },
-      { name: 'GitHub', url: 'https://github.com' }
+    const KEY = 'cb_daily_links_v2';
+    const COLORS = [
+      '#FF3B30','#FF9500','#FFCC00','#34C759',
+      '#5AC8FA','#007AFF','#5856D6','#AF52DE','#FF2D55'
     ];
 
-    const grid = document.getElementById('links-grid');
-    const form = document.getElementById('add-link-form');
-    const nameInput = document.getElementById('link-name');
-    const urlInput = document.getElementById('link-url');
+    const DEFAULT_LINKS = [
+      { name: 'Google',  url: 'https://www.google.com' },
+      { name: 'YouTube', url: 'https://www.youtube.com' },
+      { name: 'GitHub',  url: 'https://github.com' },
+    ];
 
-    function loadLinks() {
+    function load() {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        return saved ? JSON.parse(saved) : DEFAULT_LINKS;
-      } catch {
-        return DEFAULT_LINKS;
-      }
+        const v = localStorage.getItem(KEY);
+        return v ? JSON.parse(v) : DEFAULT_LINKS;
+      } catch { return DEFAULT_LINKS; }
     }
+    function save(links) { localStorage.setItem(KEY, JSON.stringify(links)); }
 
-    function saveLinks(links) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
+    function colorFor(name) {
+      let hash = 0;
+      for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) & 0xffff;
+      return COLORS[hash % COLORS.length];
     }
 
     function normalizeUrl(raw) {
-      const trimmed = raw.trim();
-      return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const t = raw.trim();
+      return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+    }
+
+    function navigate(url) {
+      // Tell the parent renderer to load this URL in the active webview
+      try { require('electron').ipcRenderer.send('start-page-navigate', url); }
+      catch { window.location.href = url; }
     }
 
     function render() {
-      const links = loadLinks();
+      const links = load();
+      const grid = document.getElementById('grid');
       grid.innerHTML = '';
 
-      links.forEach((link, index) => {
-        const card = document.createElement('a');
+      links.forEach((link, i) => {
+        const card = document.createElement('div');
         card.className = 'card';
-        card.href = link.url;
+        card.addEventListener('click', () => navigate(link.url));
 
         const icon = document.createElement('div');
         icon.className = 'card-icon';
-        icon.textContent = (link.name[0] || '?').toUpperCase();
+        icon.style.background = colorFor(link.name);
+        icon.textContent = link.name[0].toUpperCase();
 
         const title = document.createElement('div');
         title.className = 'card-title';
@@ -201,12 +219,10 @@
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-btn';
         removeBtn.textContent = '×';
-        removeBtn.title = 'Remove link';
         removeBtn.addEventListener('click', (e) => {
-          e.preventDefault();
           e.stopPropagation();
-          const updated = loadLinks().filter((_, i) => i !== index);
-          saveLinks(updated);
+          const updated = load().filter((_, idx) => idx !== i);
+          save(updated);
           render();
         });
 
@@ -217,18 +233,16 @@
       });
     }
 
-    form.addEventListener('submit', (e) => {
+    document.getElementById('add-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = nameInput.value.trim();
-      const url = normalizeUrl(urlInput.value);
+      const name = document.getElementById('inp-name').value.trim();
+      const url  = normalizeUrl(document.getElementById('inp-url').value);
       if (!name || !url) return;
-
-      const links = loadLinks();
+      const links = load();
       links.push({ name, url });
-      saveLinks(links);
-
-      nameInput.value = '';
-      urlInput.value = '';
+      save(links);
+      document.getElementById('inp-name').value = '';
+      document.getElementById('inp-url').value = '';
       render();
     });
 
