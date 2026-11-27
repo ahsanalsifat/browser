@@ -20,6 +20,33 @@
 
     .container { width: 100%; max-width: 760px; }
 
+    .quick-add-link {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      color: #fff;
+      background: #007aff;
+      border: 1px solid rgba(255,255,255,0.7);
+      border-radius: 50%;
+      box-shadow: 0 5px 16px rgba(0,0,0,0.22), inset 0 1px rgba(255,255,255,0.35);
+      font-size: 30px;
+      font-weight: 400;
+      line-height: 1;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .quick-add-link:hover {
+      transform: scale(1.06);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.28), inset 0 1px rgba(255,255,255,0.4);
+    }
+
     /* ---- Grid of link cards ---- */
     .grid {
       display: grid;
@@ -123,6 +150,7 @@
   </style>
 </head>
 <body>
+  <button id="quick-add-link" class="quick-add-link" type="button" title="Add a link" aria-label="Add a link">+</button>
   <div class="container">
     <div id="grid" class="grid"></div>
 
@@ -183,6 +211,10 @@
       try { require('electron').ipcRenderer.send('start-page-navigate', url); }
       catch { window.location.href = url; }
     }
+
+    document.getElementById('quick-add-link').addEventListener('click', () => {
+      try { require('electron').ipcRenderer.send('open-add-link-dialog'); } catch {}
+    });
 
     function render() {
       const links = load();

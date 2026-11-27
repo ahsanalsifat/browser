@@ -24,6 +24,10 @@ function createWindow() {
     win.webContents.send('start-page-navigate', url);
   });
 
+  ipcMain.on('open-add-link-dialog', () => {
+    win.webContents.send('open-add-link-dialog');
+  });
+
   ipcMain.on('webview-history-swipe', (_event, tabId, direction) => {
     win.webContents.send('webview-history-swipe', tabId, direction);
   });

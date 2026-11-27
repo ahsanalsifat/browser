@@ -14,8 +14,6 @@ const btnBack   = document.getElementById('btn-back');
 const btnForward= document.getElementById('btn-forward');
 const btnReload = document.getElementById('btn-reload');
 const btnHome   = document.getElementById('btn-home');
-const btnSplit  = document.getElementById('btn-split');
-const btnAddLink = document.getElementById('btn-add-link');
 const addLinkDialog = document.getElementById('add-link-dialog');
 const quickAddForm = document.getElementById('quick-add-form');
 const quickLinkName = document.getElementById('quick-link-name');
@@ -324,11 +322,15 @@ function showTabMenu(event, tab, startRename) {
   addItem('Rename tab', startRename);
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
-  addItem('Open in split view', () => {
-    const otherPane = tab.pane === 'left' ? 'right' : 'left';
-    setSplitMode(true, false);
-    createTab(tab.url, otherPane);
-  });
+  if (splitMode) {
+    addItem('Close split view', () => setSplitMode(false));
+  } else {
+    addItem('Open in split view', () => {
+      const otherPane = tab.pane === 'left' ? 'right' : 'left';
+      setSplitMode(true, false);
+      createTab(tab.url, otherPane);
+    });
+  }
   addSeparator();
   addItem('Close tabs to the left', () => {
     closeTabs(paneTabs.slice(0, tabIndex), tab.pane);
@@ -496,10 +498,12 @@ btnForward.addEventListener('click', goForward);
 btnReload.addEventListener ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.reload(); });
 btnHome.addEventListener   ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.loadURL(START_PAGE_URL); });
 
-btnAddLink.addEventListener('click', () => {
-  addLinkDialog.showModal();
+function showAddLinkDialog() {
+  if (!addLinkDialog.open) addLinkDialog.showModal();
   quickLinkName.focus();
-});
+}
+
+ipcRenderer.on('open-add-link-dialog', showAddLinkDialog);
 
 document.getElementById('cancel-add-link').addEventListener('click', () => {
   addLinkDialog.close();
@@ -565,7 +569,6 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 /* ── Split view ──────────────────────────────────────── */
 function setSplitMode(enabled, createDefaultTab = true) {
   splitMode = enabled;
-  btnSplit.classList.toggle('active', splitMode);
   paneRight.classList.toggle('hidden', !splitMode);
 
   if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
@@ -576,10 +579,6 @@ function setSplitMode(enabled, createDefaultTab = true) {
     if (lt) activateTab(lt.id);
   }
 }
-
-btnSplit.addEventListener('click', () => {
-  setSplitMode(!splitMode);
-});
 
 /* ── boot ────────────────────────────────────────────── */
 createTab(START_PAGE_URL, 'left');
