@@ -24,6 +24,10 @@ function createWindow() {
     win.webContents.send('start-page-navigate', url);
   });
 
+  ipcMain.on('webview-history-swipe', (_event, tabId, direction) => {
+    win.webContents.send('webview-history-swipe', tabId, direction);
+  });
+
   // Forward macOS trackpad swipes
   win.on('swipe', (_event, direction) => {
     if (direction === 'left' || direction === 'right') {

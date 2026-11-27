@@ -50,7 +50,10 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   const targetPane = pane === 'right' ? paneRight : paneLeft;
   targetPane.appendChild(webview);
 
-  const tab = { id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null };
+  const tab = {
+    id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null,
+    pendingHistoryDirection: null, animationTimer: null
+  };
 
   webview.addEventListener('page-title-updated', (e) => {
     tab.title = e.title || 'New Tab';
@@ -68,11 +71,13 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     tab.url = e.url;
     tab.favicon = null;
     renderTabs();
+    animateHistoryNavigation(tab);
     if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
   });
 
   webview.addEventListener('did-navigate-in-page', (e) => {
     tab.url = e.url;
+    animateHistoryNavigation(tab);
     if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
   });
 
@@ -82,6 +87,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
       (function(){
         if (window.__swipeAttached) return;
         window.__swipeAttached = true;
+        const tabId = '${id}';
         let last = 0;
         window.addEventListener('wheel', function(e){
           const now = Date.now();
@@ -89,7 +95,9 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
           if (ax > 50 && ax > ay * 2) {
             last = now;
-            if (e.deltaX < 0) history.back(); else history.forward();
+            require('electron').ipcRenderer.send(
+              'webview-history-swipe', tabId, e.deltaX < 0 ? 'back' : 'forward'
+            );
           }
         }, { passive: true });
       })();
@@ -315,8 +323,34 @@ urlForm.addEventListener('submit', e => {
 });
 
 /* ── nav buttons ──────────────────────────────────────── */
-function goBack()    { const t = tabs.find(t=>t.id===activeTabId); if(t&&t.webview.canGoBack())    t.webview.goBack(); }
-function goForward() { const t = tabs.find(t=>t.id===activeTabId); if(t&&t.webview.canGoForward()) t.webview.goForward(); }
+function navigateHistory(tab, direction) {
+  if (!tab) return;
+  const canNavigate = direction === 'back' ? tab.webview.canGoBack() : tab.webview.canGoForward();
+  if (!canNavigate) return;
+  tab.pendingHistoryDirection = direction;
+  if (direction === 'back') tab.webview.goBack();
+  else tab.webview.goForward();
+}
+
+function animateHistoryNavigation(tab) {
+  const direction = tab.pendingHistoryDirection;
+  if (!direction) return;
+  tab.pendingHistoryDirection = null;
+  clearTimeout(tab.animationTimer);
+  tab.webview.classList.remove('navigate-back', 'navigate-forward');
+  void tab.webview.offsetWidth;
+  const className = direction === 'back' ? 'navigate-back' : 'navigate-forward';
+  tab.webview.classList.add(className);
+  tab.animationTimer = setTimeout(() => tab.webview.classList.remove(className), 240);
+}
+
+function goBack() {
+  navigateHistory(tabs.find(tab => tab.id === activeTabId), 'back');
+}
+
+function goForward() {
+  navigateHistory(tabs.find(tab => tab.id === activeTabId), 'forward');
+}
 
 btnBack.addEventListener   ('click', goBack);
 btnForward.addEventListener('click', goForward);
@@ -367,6 +401,12 @@ function openStartPageWithLink(link) {
 ipcRenderer.on('trackpad-swipe', (_e, dir) => {
   if (dir === 'left')  goBack();
   if (dir === 'right') goForward();
+});
+
+ipcRenderer.on('webview-history-swipe', (_e, tabId, direction) => {
+  if (direction === 'back' || direction === 'forward') {
+    navigateHistory(tabs.find(tab => tab.id === tabId), direction);
+  }
 });
 
 let lastSwipe = 0;

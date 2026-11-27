@@ -6,7 +6,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: #f5f5f7;
+  background: linear-gradient(145deg, #f6f8fc 0%, #e8edf6 100%);
   color: #1d1d1f;
   height: 100vh;
   display: flex;
@@ -20,8 +20,10 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #ececef;
-  border-bottom: 1px solid #d2d2d7;
+  background: rgba(248, 249, 252, 0.76);
+  border-bottom: 1px solid rgba(130, 140, 160, 0.22);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   -webkit-app-region: drag;
 }
 
@@ -129,8 +131,10 @@ button.active {
   align-items: center;
   gap: 4px;
   padding: 6px 10px;
-  background: #e5e5ea;
-  border-bottom: 1px solid #d2d2d7;
+  background: rgba(235, 239, 247, 0.72);
+  border-bottom: 1px solid rgba(130, 140, 160, 0.2);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   overflow-x: auto;
 }
 
@@ -139,17 +143,22 @@ button.active {
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  background: #d8d8de;
+  color: #30323a;
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 7px;
   font-size: 12px;
   cursor: pointer;
   max-width: 200px;
   user-select: none;
+  transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .tab.active {
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  color: #17191f;
+  background: rgba(255, 255, 255, 0.76);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 12px rgba(48, 61, 87, 0.16), inset 0 1px rgba(255, 255, 255, 0.9);
 }
 
 .tab-title {
@@ -237,7 +246,9 @@ button.active {
   width: 220px;
   padding: 5px;
   color: #1d1d1f;
-  background: #fff;
+  background: rgba(250, 251, 255, 0.88);
+  backdrop-filter: saturate(180%) blur(22px);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 9px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
@@ -305,17 +316,35 @@ webview.active {
   display: flex;
 }
 
+@keyframes history-back-in {
+  from { opacity: 0.72; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes history-forward-in {
+  from { opacity: 0.72; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+webview.navigate-back { animation: history-back-in 220ms cubic-bezier(0.2, 0.75, 0.25, 1); }
+webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2, 0.75, 0.25, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  webview.navigate-back,
+  webview.navigate-forward { animation: none; }
+}
+
 @media (prefers-color-scheme: dark) {
   body {
     color: #f5f5f7;
-    background: #1c1c1e;
+    background: linear-gradient(145deg, #20232b 0%, #15171c 100%);
   }
 
   .toolbar,
   .tab-bar {
     color: #f5f5f7;
-    background: #2c2c2e;
-    border-color: #48484a;
+    background: rgba(38, 40, 47, 0.78);
+    border-color: rgba(255, 255, 255, 0.1);
   }
 
   button {
@@ -338,17 +367,20 @@ webview.active {
 
   .tab {
     color: #e5e5ea;
-    background: #3a3a3c;
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.1);
   }
 
   .tab.active {
     color: #fff;
-    background: #1c1c1e;
+    background: rgba(105, 112, 128, 0.48);
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25), inset 0 1px rgba(255, 255, 255, 0.14);
   }
 
   .tab-context-menu {
     color: #f5f5f7;
-    background: #2c2c2e;
+    background: rgba(43, 45, 52, 0.9);
     border-color: #545458;
   }
 
@@ -374,7 +406,7 @@ webview.active {
 
   .add-link-dialog {
     color: #f5f5f7;
-    background: #2c2c2e;
+    background: rgba(43, 45, 52, 0.92);
     border-color: #545458;
   }
 
