@@ -195,7 +195,7 @@
 
     function knownBrandFor(url) {
       let host = '';
-      try { host = new URL(url).hostname.toLowerCase().replace(/^www\\./, ''); } catch {}
+      try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch {}
       if (host === 'google.com' || host.endsWith('.google.com')) return 'google';
       if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') return 'youtube';
       return '';
