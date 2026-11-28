@@ -308,8 +308,32 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   const tab = {
     id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null,
-    pendingHistoryDirection: null, animationTimer: null
+    pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false
   };
+
+  webview.addEventListener('dom-ready', () => {
+    webview.executeJavaScript(`
+      (() => {
+        if (window.__cbSwipeInstalled) return;
+        window.__cbSwipeInstalled = true;
+        let last = 0;
+        window.addEventListener('wheel', (e) => {
+          const now = Date.now();
+          if (now - last < 600) return;
+          const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+          if (ax <= 50 || ax <= ay * 2) return;
+          let el = e.target;
+          while (el && el !== document.documentElement) {
+            const style = getComputedStyle(el);
+            if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2) return;
+            el = el.parentElement;
+          }
+          last = now;
+          console.info('__CB_SWIPE__:' + (e.deltaX > 0 ? 'forward' : 'back'));
+        }, { passive: true });
+      })();
+    `).catch(() => {});
+  });
 
   webview.addEventListener('console-message', (e) => {
     if (typeof e.message === 'string' && e.message.startsWith('__CB_DAILY_LINKS__:')) {
@@ -319,6 +343,11 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         localStorage.setItem(DAILY_LINKS_KEY, json);
         renderFavoritesBar();
       } catch {}
+    } else if (e.message === '__CB_SWIPE__:back' || e.message === '__CB_SWIPE__:forward') {
+      const now = Date.now();
+      if (tab.swipeDisabled || now - lastSwipe < 600) return;
+      lastSwipe = now;
+      navigateHistory(tab, e.message.endsWith(':forward') ? 'forward' : 'back');
     }
   });
 
@@ -452,6 +481,9 @@ function showTabMenu(event, tab, startRename) {
       url: tab.url
     });
   }, !isWebPage);
+  addItem(tab.swipeDisabled ? 'Enable swipe for this tab' : 'Disable swipe for this tab', () => {
+    tab.swipeDisabled = !tab.swipeDisabled;
+  });
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
 
@@ -672,8 +704,8 @@ function goForward() {
   navigateHistory(tabs.find(tab => tab.id === activeTabId), 'forward');
 }
 
-btnBack.addEventListener('click', goBack);
-btnForward.addEventListener('click', goForward);
+btnBack?.addEventListener('click', goBack);
+btnForward?.addEventListener('click', goForward);
 btnReload.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.reload(); });
 btnHome.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnFavoritesHome?.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
@@ -748,13 +780,17 @@ function openStartPageWithLink(link) {
 
 /* ── Swipe from toolbar area ─────────────────────────── */
 ipcRenderer.on('trackpad-swipe', (_e, dir) => {
-  if (dir === 'left') goBack();
-  if (dir === 'right') goForward();
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.swipeDisabled) return;
+  if (dir === 'left') goForward();
+  if (dir === 'right') goBack();
 });
 
 ipcRenderer.on('webview-history-swipe', (_e, tabId, direction) => {
+  const tab = tabs.find(t => t.id === tabId);
+  if (!tab || tab.swipeDisabled) return;
   if (direction === 'back' || direction === 'forward') {
-    navigateHistory(tabs.find(tab => tab.id === tabId), direction);
+    navigateHistory(tab, direction);
   }
 });
 
@@ -769,6 +805,8 @@ compactStrip.addEventListener('wheel', e => {
 let lastSwipe = 0;
 window.addEventListener('wheel', e => {
   if (e.target && e.target.closest && e.target.closest('.compact-strip')) return;
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.swipeDisabled) return;
   const now = Date.now();
   if (now - lastSwipe < 600) return;
   const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
