@@ -20,11 +20,16 @@ const addLinkDialog = document.getElementById('add-link-dialog');
 const quickAddForm = document.getElementById('quick-add-form');
 const quickLinkName = document.getElementById('quick-link-name');
 const quickLinkUrl = document.getElementById('quick-link-url');
+const renameTabDialog = document.getElementById('rename-tab-dialog');
+const renameTabForm = document.getElementById('rename-tab-form');
+const renameTabInput = document.getElementById('rename-tab-input');
+let renamingTabId = null;
 
 let tabs       = [];
 let activeTabId= null;
 let splitMode  = false;
 let activePane = 'left';
+let lastActiveTabByPane = { left: null, right: null };
 let nextId     = 1;
 let suggestionItems = [];
 let selectedSuggestionIndex = -1;
@@ -353,6 +358,7 @@ function activateTab(id) {
   if (!tab) return;
   activeTabId = id;
   activePane  = tab.pane;
+  lastActiveTabByPane[tab.pane] = id;
   paneLeft .classList.toggle('active-pane', activePane === 'left');
   paneRight.classList.toggle('active-pane', activePane === 'right');
 
@@ -362,6 +368,8 @@ function activateTab(id) {
   });
 
   renderTabs();
+  const activeEl = compactStrip.querySelector('.compact-tab.active');
+  if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
 }
 
 /* ── close tab ───────────────────────────────────────── */
@@ -475,6 +483,7 @@ function showTabMenu(event, tab, startRename) {
 
 /* ── render Safari-style compact tab strip ──────────────── */
 function renderTabs() {
+  const prevScrollLeft = compactStrip.scrollLeft;
   compactStrip.innerHTML = '';
   activeUrlInput = null;
 
@@ -612,18 +621,17 @@ function renderTabs() {
     el.addEventListener('contextmenu', e => {
       e.preventDefault();
       showTabMenu(e, tab, () => {
-        if (isActive) {
-          const nextTitle = window.prompt('Rename tab', tab.customTitle || tab.title);
-          if (nextTitle !== null) {
-            tab.customTitle = nextTitle.trim() || null;
-            renderTabs();
-          }
-        }
+        renamingTabId = tab.id;
+        renameTabInput.value = tab.customTitle || tab.title || '';
+        if (!renameTabDialog.open) renameTabDialog.showModal();
+        renameTabInput.focus();
+        renameTabInput.select();
       });
     });
 
     compactStrip.appendChild(el);
   });
+  compactStrip.scrollLeft = prevScrollLeft;
 }
 
 /* ── nav & utility buttons ──────────────────────────────── */
@@ -676,6 +684,24 @@ document.getElementById('cancel-add-link').addEventListener('click', () => {
   quickAddForm.reset();
 });
 
+document.getElementById('cancel-rename-tab').addEventListener('click', () => {
+  renameTabDialog.close();
+  renameTabForm.reset();
+  renamingTabId = null;
+});
+
+renameTabForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const tab = tabs.find(t => t.id === renamingTabId);
+  if (tab) {
+    tab.customTitle = renameTabInput.value.trim() || null;
+    renderTabs();
+  }
+  renameTabDialog.close();
+  renameTabForm.reset();
+  renamingTabId = null;
+});
+
 quickAddForm.addEventListener('submit', async event => {
   event.preventDefault();
   const link = {
@@ -721,8 +747,17 @@ ipcRenderer.on('webview-history-swipe', (_e, tabId, direction) => {
   }
 });
 
+compactStrip.addEventListener('wheel', e => {
+  if (compactStrip.scrollWidth <= compactStrip.clientWidth) return;
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+    e.preventDefault();
+    compactStrip.scrollLeft += e.deltaY;
+  }
+}, { passive: false });
+
 let lastSwipe = 0;
 window.addEventListener('wheel', e => {
+  if (e.target && e.target.closest && e.target.closest('.compact-strip')) return;
   const now = Date.now();
   if (now - lastSwipe < 600) return;
   const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
@@ -743,9 +778,31 @@ function setSplitMode(enabled, createDefaultTab = true) {
   if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
     createTab(START_PAGE_URL, 'right');
   } else if (!splitMode) {
+    const currentActive = tabs.find(t => t.id === activeTabId);
+    const rightTabs = tabs.filter(t => t.pane === 'right');
+    const shouldKeepRightActive =
+      currentActive &&
+      currentActive.pane === 'right' &&
+      currentActive.url.split('?')[0] !== START_PAGE_URL;
+
+    rightTabs.forEach(t => {
+      const isUntouchedHome = t.url.split('?')[0] === START_PAGE_URL && tabs.length > 1;
+      if (isUntouchedHome && (!shouldKeepRightActive || t.id !== currentActive?.id) && tabs.some(item => item.pane === 'left')) {
+        t.webview.remove();
+        tabs = tabs.filter(item => item.id !== t.id);
+      } else {
+        t.pane = 'left';
+        paneLeft.appendChild(t.webview);
+      }
+    });
+
     activePane = 'left';
-    const lt = tabs.find(t => t.pane === 'left');
-    if (lt) activateTab(lt.id);
+    const targetTab =
+      (shouldKeepRightActive ? currentActive : null) ||
+      tabs.find(t => t.id === lastActiveTabByPane.left) ||
+      tabs.find(t => t.pane === 'left') ||
+      tabs[0];
+    if (targetTab) activateTab(targetTab.id);
   }
 }
 
