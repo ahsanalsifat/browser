@@ -433,6 +433,14 @@
       history.replaceState(null, '', window.location.pathname);
     }
 
+    window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+      if (document.querySelector('dialog[open]')) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      console.info('__CB_TYPE_SEARCH__:' + e.key);
+    });
+
     render();
   </script>
 </body>

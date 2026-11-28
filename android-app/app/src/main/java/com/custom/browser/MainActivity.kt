@@ -49,6 +49,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -83,7 +87,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.compose.ui.Alignment
@@ -141,7 +147,9 @@ fun CustomBrowserApp() {
     }
 
     var isEditingUrl by remember { mutableStateOf(false) }
-    var urlDraft by remember { mutableStateOf("") }
+    var urlDraft by remember { mutableStateOf(TextFieldValue("")) }
+    val urlFocusRequester = remember { FocusRequester() }
+    var onlinePredictions by remember { mutableStateOf<List<String>>(emptyList()) }
     var menuTabId by remember { mutableStateOf<String?>(null) }
     var renamingTab by remember { mutableStateOf<BrowserTab?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -169,7 +177,8 @@ fun CustomBrowserApp() {
         activePane = tab.pane
         if (tab.pane == PaneSide.LEFT) lastLeftTabId = id else lastRightTabId = id
         isEditingUrl = false
-        urlDraft = if (tab.url == HOME_URL) "" else tab.url
+        val nextText = if (tab.url == HOME_URL) "" else tab.url
+        urlDraft = TextFieldValue(nextText, TextRange(0, nextText.length))
     }
 
     fun createTab(url: String = HOME_URL, pane: PaneSide = activePane) {
@@ -359,7 +368,8 @@ fun CustomBrowserApp() {
                                     .combinedClickable(
                                         onClick = {
                                             if (isActive) {
-                                                urlDraft = if (tab.url == HOME_URL) "" else tab.url
+                                                val full = if (tab.url == HOME_URL) "" else tab.url
+                                                urlDraft = TextFieldValue(full, TextRange(0, full.length))
                                                 isEditingUrl = true
                                             } else {
                                                 activateTab(tab.id)
@@ -374,6 +384,9 @@ fun CustomBrowserApp() {
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (isActive && isEditingUrl) {
+                                        LaunchedEffect(Unit) {
+                                            urlFocusRequester.requestFocus()
+                                        }
                                         BasicTextField(
                                             value = urlDraft,
                                             onValueChange = { urlDraft = it },
@@ -385,9 +398,11 @@ fun CustomBrowserApp() {
                                             ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(
-                                                onGo = { navigateTab(tab.id, urlDraft) }
+                                                onGo = { navigateTab(tab.id, urlDraft.text) }
                                             ),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(urlFocusRequester)
                                         )
                                     } else {
                                         Text(
@@ -558,6 +573,15 @@ fun CustomBrowserApp() {
                     }
                 }
             }
+        }
+
+        if (isEditingUrl && urlDraft.text.isNotBlank()) {
+            UrlSuggestionsDropdown(
+                query = urlDraft.text,
+                dailyLinks = dailyLinks,
+                tabs = tabs,
+                onSelect = { target -> navigateTab(activeTab.id, target) }
+            )
         }
 
         // Viewport (single pane or split screen)

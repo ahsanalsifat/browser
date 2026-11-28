@@ -112,11 +112,26 @@ function saveVisitedPage(tab) {
   catch {}
 }
 
+const POPULAR_SITES = [
+  { title: 'Google', url: 'https://www.google.com' },
+  { title: 'YouTube', url: 'https://www.youtube.com' },
+  { title: 'GitHub', url: 'https://github.com' },
+  { title: 'Facebook', url: 'https://www.facebook.com' },
+  { title: 'Instagram', url: 'https://www.instagram.com' },
+  { title: 'ChatGPT', url: 'https://chatgpt.com' },
+  { title: 'Gmail', url: 'https://mail.google.com' },
+  { title: 'Google Drive', url: 'https://drive.google.com' },
+  { title: 'LinkedIn', url: 'https://www.linkedin.com' },
+  { title: 'Reddit', url: 'https://www.reddit.com' },
+  { title: 'Wikipedia', url: 'https://www.wikipedia.org' },
+  { title: 'X', url: 'https://x.com' }
+];
+
 function makeSuggestions(value) {
   const query = value.trim().toLowerCase();
   if (!query) return [];
   const dailySites = readDailyLinks().map(item => ({ title: item.name, url: item.url }));
-  const sites = [...dailySites, ...readHistory()];
+  const sites = [...dailySites, ...readHistory(), ...POPULAR_SITES];
   const seen = new Set();
   const matches = [];
 
@@ -234,7 +249,7 @@ function renderSuggestions(fetchOnline = true) {
     } catch {
       // Local history and saved-site suggestions remain available offline.
     }
-  }, 180);
+  }, 100);
 }
 
 function chooseSuggestion(index) {
@@ -369,6 +384,13 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
       if (tab.swipeDisabled || now - lastSwipe < 600) return;
       lastSwipe = now;
       navigateHistory(tab, e.message.endsWith(':forward') ? 'forward' : 'back');
+    } else if (typeof e.message === 'string' && e.message.startsWith('__CB_TYPE_SEARCH__:')) {
+      const ch = e.message.slice('__CB_TYPE_SEARCH__:'.length);
+      if (tab.id === activeTabId && activeUrlInput && !document.querySelector('dialog[open]')) {
+        activeUrlInput.focus();
+        activeUrlInput.value = (activeUrlInput.value || '') + ch;
+        renderSuggestions(true);
+      }
     }
   });
 
@@ -430,6 +452,13 @@ function activateTab(id) {
   renderTabs();
   const activeEl = compactStrip.querySelector('.compact-tab.active');
   if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  if (tab.url.split('?')[0] === START_PAGE_URL) {
+    requestAnimationFrame(() => {
+      if (!document.querySelector('dialog[open]') && !floatingNote?.contains(document.activeElement)) {
+        activeUrlInput?.focus();
+      }
+    });
+  }
 }
 
 /* ── close tab ───────────────────────────────────────── */
@@ -658,11 +687,22 @@ function renderTabs() {
       inp.setAttribute('aria-controls', 'url-suggestions');
       inp.setAttribute('aria-expanded', 'false');
 
+      let selectAllOnMouseUp = false;
+
       inp.addEventListener('focus', () => {
         inp.value = displayUrl(tab.url);
         inp.select();
+        selectAllOnMouseUp = Boolean(inp.value);
         el.classList.add('editing');
         renderSuggestions(false);
+      });
+
+      inp.addEventListener('mouseup', (e) => {
+        if (selectAllOnMouseUp) {
+          e.preventDefault();
+          inp.select();
+          selectAllOnMouseUp = false;
+        }
       });
 
       inp.addEventListener('click', () => {
@@ -944,9 +984,22 @@ function setTabZoom(tab, nextZoom) {
 }
 
 window.addEventListener('keydown', e => {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab) return;
+  if (
+    !e.metaKey && !e.ctrlKey && !e.altKey &&
+    e.key.length === 1 &&
+    tab.url.split('?')[0] === START_PAGE_URL &&
+    activeUrlInput &&
+    document.activeElement !== activeUrlInput &&
+    !document.querySelector('dialog[open]') &&
+    !floatingNote?.contains(document.activeElement) &&
+    !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+  ) {
+    activeUrlInput.focus();
+    return;
+  }
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
   if (e.key === '=' || e.key === '+') {
     e.preventDefault();
     setTabZoom(tab, tab.zoomFactor + 0.1);
