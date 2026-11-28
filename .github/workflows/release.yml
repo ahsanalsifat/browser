@@ -71,10 +71,54 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --publish always
 
-  publish-release:
-    needs: [prepare, release]
+  build-android:
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+          gradle-root-directory: android-app
+
+      - name: Build Android APK
+        working-directory: android-app
+        run: gradle assembleRelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android-app/app/build/outputs/apk/release/app-release.apk
+
+  publish-release:
+    needs: [prepare, release, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: apk-out
+
+      - name: Upload APK to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.prepare.outputs.tag }}"
+          VER="${TAG#v}"
+          cp apk-out/app-release.apk "Custom-Browser-${VER}-android.apk"
+          gh release upload "$TAG" "Custom-Browser-${VER}-android.apk" --repo "${{ github.repository }}" --clobber
+
       - name: Publish the completed release
         uses: actions/github-script@v9
         with:
