@@ -73,27 +73,41 @@ function displayHostOrTitle(tab) {
   }
 }
 
+let cachedHistory = null;
+let cachedDailyLinks = null;
+
 function readDailyLinks() {
+  if (cachedDailyLinks) return cachedDailyLinks;
   try {
     const v = localStorage.getItem(DAILY_LINKS_KEY);
-    return v ? JSON.parse(v) : DEFAULT_LINKS;
+    cachedDailyLinks = v ? JSON.parse(v) : DEFAULT_LINKS;
+    return cachedDailyLinks;
   } catch {
     return DEFAULT_LINKS;
   }
 }
 
 function readHistory() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
-  catch { return []; }
+  if (cachedHistory) return cachedHistory;
+  try {
+    cachedHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return cachedHistory;
+  } catch {
+    return [];
+  }
 }
 
 function saveVisitedPage(tab) {
   if (!/^https?:\/\//i.test(tab.url)) return;
   let host = '';
   try { host = new URL(tab.url).hostname; } catch { return; }
-  const history = readHistory().filter(item => item.url !== tab.url);
-  history.unshift({ title: tab.title || host, url: tab.url, visitedAt: Date.now() });
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 100))); }
+  const nextTitle = tab.title || host;
+  const current = readHistory();
+  if (current[0]?.url === tab.url && current[0]?.title === nextTitle) return;
+  const history = current.filter(item => item.url !== tab.url);
+  history.unshift({ title: nextTitle, url: tab.url, visitedAt: Date.now() });
+  cachedHistory = history.slice(0, 100);
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(cachedHistory)); }
   catch {}
 }
 
@@ -357,16 +371,18 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   });
 
   webview.addEventListener('page-title-updated', (e) => {
-    tab.title = e.title || 'New Tab';
+    const nextTitle = e.title || 'New Tab';
+    if (tab.title === nextTitle) return;
+    tab.title = nextTitle;
     saveVisitedPage(tab);
     if (document.activeElement !== activeUrlInput) renderTabs();
   });
 
   webview.addEventListener('page-favicon-updated', (e) => {
-    if (e.favicons?.length) {
-      tab.favicon = e.favicons[0];
-      if (document.activeElement !== activeUrlInput) renderTabs();
-    }
+    const nextFavicon = e.favicons?.[0];
+    if (!nextFavicon || tab.favicon === nextFavicon) return;
+    tab.favicon = nextFavicon;
+    if (document.activeElement !== activeUrlInput) renderTabs();
   });
 
   webview.addEventListener('did-navigate', (e) => {

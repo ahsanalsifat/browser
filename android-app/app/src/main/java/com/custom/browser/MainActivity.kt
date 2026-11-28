@@ -7,9 +7,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -831,8 +833,11 @@ private fun createConfiguredWebView(
     onActivatePane: () -> Unit
 ): WebView {
     return WebView(context).apply {
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.offscreenPreRaster = true
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
@@ -912,16 +917,23 @@ private fun createConfiguredWebView(
     }
 }
 
+private object FaviconMemoryCache {
+    val cache = mutableMapOf<String, ImageBitmap>()
+}
+
 @Composable
 private fun LinkFaviconBox(name: String, url: String) {
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+    val host = remember(url) {
+        try {
+            Uri.parse(url).host?.removePrefix("www.") ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+    val cached = remember(host) { FaviconMemoryCache.cache[host] }
+    val iconBitmap by produceState<ImageBitmap?>(initialValue = cached, key1 = host) {
+        if (cached != null || host.isEmpty()) return@produceState
         value = withContext(Dispatchers.IO) {
-            val host = try {
-                Uri.parse(url).host?.removePrefix("www.") ?: ""
-            } catch (_: Exception) {
-                ""
-            }
-            if (host.isEmpty()) return@withContext null
             val candidates = listOf(
                 "https://www.google.com/s2/favicons?domain=${Uri.encode(host)}&sz=128",
                 "https://icons.duckduckgo.com/ip3/${Uri.encode(host)}.ico"
@@ -936,7 +948,9 @@ private fun LinkFaviconBox(name: String, url: String) {
                     conn.inputStream.use { stream ->
                         val bmp = BitmapFactory.decodeStream(stream)
                         if (bmp != null && bmp.width > 1) {
-                            return@withContext bmp.asImageBitmap()
+                            val img = bmp.asImageBitmap()
+                            FaviconMemoryCache.cache[host] = img
+                            return@withContext img
                         }
                     }
                 } catch (_: Exception) {

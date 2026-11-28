@@ -54,10 +54,12 @@ function createWindow() {
     minHeight: 500,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 14 },
+    backgroundColor: '#f6f8fc',
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
-      webviewTag: true
+      webviewTag: true,
+      spellcheck: false
     }
   });
 

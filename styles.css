@@ -22,10 +22,10 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(248, 249, 252, 0.84);
+  background: rgba(248, 249, 252, 0.88);
   border-bottom: 1px solid rgba(130, 140, 160, 0.18);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   -webkit-app-region: drag;
 }
 
