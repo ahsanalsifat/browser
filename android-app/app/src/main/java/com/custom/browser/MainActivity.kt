@@ -1,0 +1,842 @@
+package com.custom.browser
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.abs
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+            MaterialTheme(colorScheme = colorScheme) {
+                CustomBrowserApp()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CustomBrowserApp() {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val configuration = LocalConfiguration.current
+
+    val tabs = remember {
+        mutableStateListOf(
+            BrowserTab(id = "tab-1", url = HOME_URL, title = "Home", pane = PaneSide.LEFT)
+        )
+    }
+    var nextTabCounter by remember { mutableIntStateOf(2) }
+    var activeTabId by remember { mutableStateOf("tab-1") }
+    var splitMode by remember { mutableStateOf(false) }
+    var activePane by remember { mutableStateOf(PaneSide.LEFT) }
+    var lastLeftTabId by remember { mutableStateOf<String?>("tab-1") }
+    var lastRightTabId by remember { mutableStateOf<String?>(null) }
+
+    val webViews = remember { mutableStateMapOf<String, WebView>() }
+    val dailyLinks = remember {
+        mutableStateListOf<DailyLink>().apply { addAll(LinksStorage.load(context)) }
+    }
+
+    var isEditingUrl by remember { mutableStateOf(false) }
+    var urlDraft by remember { mutableStateOf("") }
+    var menuTabId by remember { mutableStateOf<String?>(null) }
+    var renamingTab by remember { mutableStateOf<BrowserTab?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var showAddLinkDialog by remember { mutableStateOf(false) }
+    var newLinkName by remember { mutableStateOf("") }
+    var newLinkUrl by remember { mutableStateOf("") }
+
+    val activeTab = tabs.find { it.id == activeTabId } ?: tabs.first()
+    val tabListState = rememberLazyListState()
+
+    fun updateTab(id: String, transform: (BrowserTab) -> BrowserTab) {
+        val idx = tabs.indexOfFirst { it.id == id }
+        if (idx >= 0) tabs[idx] = transform(tabs[idx])
+    }
+
+    fun activateTab(id: String) {
+        val tab = tabs.find { it.id == id } ?: return
+        activeTabId = id
+        activePane = tab.pane
+        if (tab.pane == PaneSide.LEFT) lastLeftTabId = id else lastRightTabId = id
+        isEditingUrl = false
+        urlDraft = if (tab.url == HOME_URL) "" else tab.url
+    }
+
+    fun createTab(url: String = HOME_URL, pane: PaneSide = activePane) {
+        val id = "tab-${nextTabCounter++}"
+        val newTab = BrowserTab(
+            id = id,
+            url = url,
+            title = if (url == HOME_URL) "Home" else "Loading...",
+            pane = pane
+        )
+        tabs.add(newTab)
+        activateTab(id)
+    }
+
+    fun closeTab(id: String) {
+        val tab = tabs.find { it.id == id } ?: return
+        val wasActive = id == activeTabId
+        webViews.remove(id)?.destroy()
+        tabs.removeAll { it.id == id }
+        if (tabs.isEmpty()) {
+            createTab(HOME_URL, tab.pane)
+            return
+        }
+        if (wasActive) {
+            val replacement = tabs.lastOrNull { it.pane == tab.pane } ?: tabs.last()
+            activateTab(replacement.id)
+        }
+    }
+
+    fun closeAllTabs() {
+        webViews.values.forEach { it.destroy() }
+        webViews.clear()
+        tabs.clear()
+        splitMode = false
+        createTab(HOME_URL, PaneSide.LEFT)
+    }
+
+    fun addLinkToHomeScreen(name: String, url: String) {
+        val cleanName = name.trim()
+        val cleanUrl = normalizeUrl(url)
+        if (cleanName.isEmpty() || cleanUrl == HOME_URL) return
+        dailyLinks.add(DailyLink(cleanName, cleanUrl))
+        LinksStorage.save(context, dailyLinks)
+    }
+
+    fun setSplitMode(enabled: Boolean, createDefaultRight: Boolean = true) {
+        splitMode = enabled
+        if (enabled && createDefaultRight && tabs.none { it.pane == PaneSide.RIGHT }) {
+            createTab(HOME_URL, PaneSide.RIGHT)
+        } else if (!enabled) {
+            val current = tabs.find { it.id == activeTabId }
+            val keepRightActive = current != null &&
+                current.pane == PaneSide.RIGHT &&
+                current.url != HOME_URL
+
+            val rightTabs = tabs.filter { it.pane == PaneSide.RIGHT }
+            rightTabs.forEach { rt ->
+                val isUntouchedHome = rt.url == HOME_URL && tabs.size > 1
+                if (isUntouchedHome && (!keepRightActive || rt.id != current?.id) && tabs.any { it.pane == PaneSide.LEFT }) {
+                    webViews.remove(rt.id)?.destroy()
+                    tabs.removeAll { it.id == rt.id }
+                } else {
+                    updateTab(rt.id) { it.copy(pane = PaneSide.LEFT) }
+                }
+            }
+
+            activePane = PaneSide.LEFT
+            val target = when {
+                keepRightActive && current != null -> current
+                lastLeftTabId != null && tabs.any { it.id == lastLeftTabId } -> tabs.first { it.id == lastLeftTabId }
+                else -> tabs.firstOrNull { it.pane == PaneSide.LEFT } ?: tabs.first()
+            }
+            activateTab(target.id)
+        }
+    }
+
+    fun navigateTab(tabId: String, rawInput: String) {
+        val targetUrl = normalizeUrl(rawInput)
+        updateTab(tabId) {
+            it.copy(
+                url = targetUrl,
+                title = if (targetUrl == HOME_URL) "Home" else it.title
+            )
+        }
+        if (targetUrl != HOME_URL) {
+            webViews[tabId]?.loadUrl(targetUrl)
+        }
+        isEditingUrl = false
+        focusManager.clearFocus()
+    }
+
+    LaunchedEffect(activeTabId, tabs.size) {
+        val idx = tabs.indexOfFirst { it.id == activeTabId }
+        if (idx >= 0) tabListState.animateScrollToItem(idx)
+    }
+
+    BackHandler(enabled = activeTab.url != HOME_URL && activeTab.canGoBack) {
+        webViews[activeTab.id]?.goBack()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        // Top Safari-style compact toolbar (no Back/Forward arrows, no bookmarks bar)
+        Surface(
+            tonalElevation = 3.dp,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        if (activeTab.url != HOME_URL) webViews[activeTab.id]?.reload()
+                    },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
+                }
+
+                LazyRow(
+                    state = tabListState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(tabs, key = { it.id }) { tab ->
+                        val isActive = tab.id == activeTabId
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isActive) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                shadowElevation = if (isActive) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .widthIn(min = if (isActive) 150.dp else 96.dp, max = 230.dp)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (isActive) {
+                                                urlDraft = if (tab.url == HOME_URL) "" else tab.url
+                                                isEditingUrl = true
+                                            } else {
+                                                activateTab(tab.id)
+                                            }
+                                        },
+                                        onLongClick = { menuTabId = tab.id }
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isActive && isEditingUrl) {
+                                        BasicTextField(
+                                            value = urlDraft,
+                                            onValueChange = { urlDraft = it },
+                                            singleLine = true,
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            textStyle = TextStyle(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                fontSize = 13.sp
+                                            ),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                            keyboardActions = KeyboardActions(
+                                                onGo = { navigateTab(tab.id, urlDraft) }
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = displayHostOrTitle(tab),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Close tab",
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clickable { closeTab(tab.id) }
+                                    )
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = menuTabId == tab.id,
+                                onDismissRequest = { menuTabId = null }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Rename tab") },
+                                    onClick = {
+                                        menuTabId = null
+                                        renameDraft = tab.customTitle ?: tab.title
+                                        renamingTab = tab
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Add to home screen") },
+                                    enabled = tab.url.startsWith("http", ignoreCase = true),
+                                    onClick = {
+                                        menuTabId = null
+                                        addLinkToHomeScreen(
+                                            name = tab.customTitle ?: tab.title.ifBlank { displayHostOrTitle(tab) },
+                                            url = tab.url
+                                        )
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (tab.swipeDisabled) "Enable swipe for this tab" else "Disable swipe for this tab")
+                                    },
+                                    onClick = {
+                                        menuTabId = null
+                                        updateTab(tab.id) { it.copy(swipeDisabled = !it.swipeDisabled) }
+                                    }
+                                )
+                                HorizontalDivider()
+                                if (splitMode) {
+                                    DropdownMenuItem(
+                                        text = { Text("Close split view") },
+                                        onClick = {
+                                            menuTabId = null
+                                            setSplitMode(false)
+                                        }
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text("Open in split view") },
+                                        onClick = {
+                                            menuTabId = null
+                                            val other = if (tab.pane == PaneSide.LEFT) PaneSide.RIGHT else PaneSide.LEFT
+                                            setSplitMode(true, createDefaultRight = false)
+                                            createTab(tab.url, other)
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Close tab") },
+                                    onClick = {
+                                        menuTabId = null
+                                        closeTab(tab.id)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Close all tabs", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        menuTabId = null
+                                        closeAllTabs()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { navigateTab(activeTab.id, HOME_URL) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.Rounded.Home, contentDescription = "Home", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { createTab(HOME_URL, activePane) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "New Tab", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { setSplitMode(!splitMode) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ViewAgenda,
+                            contentDescription = "Split View",
+                            tint = if (splitMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Viewport (single pane or split screen)
+        val leftTab = tabs.firstOrNull { it.id == activeTabId && it.pane == PaneSide.LEFT }
+            ?: tabs.firstOrNull { it.id == lastLeftTabId && it.pane == PaneSide.LEFT }
+            ?: tabs.firstOrNull { it.pane == PaneSide.LEFT }
+            ?: activeTab
+
+        val rightTab = tabs.firstOrNull { it.id == activeTabId && it.pane == PaneSide.RIGHT }
+            ?: tabs.firstOrNull { it.id == lastRightTabId && it.pane == PaneSide.RIGHT }
+            ?: tabs.firstOrNull { it.pane == PaneSide.RIGHT }
+
+        val useSideBySide = configuration.screenWidthDp >= 600
+
+        if (!splitMode || rightTab == null) {
+            BrowserPaneView(
+                tab = leftTab,
+                webViews = webViews,
+                dailyLinks = dailyLinks,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                onUpdateTab = ::updateTab,
+                onNavigate = { url -> navigateTab(leftTab.id, url) },
+                onRequestAddLink = { showAddLinkDialog = true },
+                onRemoveLink = { idx ->
+                    dailyLinks.removeAt(idx)
+                    LinksStorage.save(context, dailyLinks)
+                },
+                onActivatePane = { activateTab(leftTab.id) }
+            )
+        } else if (useSideBySide) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                BrowserPaneView(
+                    tab = leftTab,
+                    webViews = webViews,
+                    dailyLinks = dailyLinks,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    onUpdateTab = ::updateTab,
+                    onNavigate = { url -> navigateTab(leftTab.id, url) },
+                    onRequestAddLink = { showAddLinkDialog = true },
+                    onRemoveLink = { idx ->
+                        dailyLinks.removeAt(idx)
+                        LinksStorage.save(context, dailyLinks)
+                    },
+                    onActivatePane = { activateTab(leftTab.id) }
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                BrowserPaneView(
+                    tab = rightTab,
+                    webViews = webViews,
+                    dailyLinks = dailyLinks,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    onUpdateTab = ::updateTab,
+                    onNavigate = { url -> navigateTab(rightTab.id, url) },
+                    onRequestAddLink = { showAddLinkDialog = true },
+                    onRemoveLink = { idx ->
+                        dailyLinks.removeAt(idx)
+                        LinksStorage.save(context, dailyLinks)
+                    },
+                    onActivatePane = { activateTab(rightTab.id) }
+                )
+            }
+        } else {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                BrowserPaneView(
+                    tab = leftTab,
+                    webViews = webViews,
+                    dailyLinks = dailyLinks,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onUpdateTab = ::updateTab,
+                    onNavigate = { url -> navigateTab(leftTab.id, url) },
+                    onRequestAddLink = { showAddLinkDialog = true },
+                    onRemoveLink = { idx ->
+                        dailyLinks.removeAt(idx)
+                        LinksStorage.save(context, dailyLinks)
+                    },
+                    onActivatePane = { activateTab(leftTab.id) }
+                )
+                Box(
+                    modifier = Modifier
+                        .height(1.dp)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                BrowserPaneView(
+                    tab = rightTab,
+                    webViews = webViews,
+                    dailyLinks = dailyLinks,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onUpdateTab = ::updateTab,
+                    onNavigate = { url -> navigateTab(rightTab.id, url) },
+                    onRequestAddLink = { showAddLinkDialog = true },
+                    onRemoveLink = { idx ->
+                        dailyLinks.removeAt(idx)
+                        LinksStorage.save(context, dailyLinks)
+                    },
+                    onActivatePane = { activateTab(rightTab.id) }
+                )
+            }
+        }
+    }
+
+    // Rename Tab Dialog
+    renamingTab?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renamingTab = null },
+            title = { Text("Rename tab") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    placeholder = { Text("Tab name (leave blank to reset)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val trimmed = renameDraft.trim().ifEmpty { null }
+                    updateTab(target.id) { it.copy(customTitle = trimmed) }
+                    renamingTab = null
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingTab = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Add Link Dialog
+    if (showAddLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddLinkDialog = false },
+            title = { Text("Add a link") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newLinkName,
+                        onValueChange = { newLinkName = it },
+                        placeholder = { Text("Name (e.g. YouTube)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newLinkUrl,
+                        onValueChange = { newLinkUrl = it },
+                        placeholder = { Text("URL (e.g. youtube.com)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    addLinkToHomeScreen(newLinkName, newLinkUrl)
+                    newLinkName = ""
+                    newLinkUrl = ""
+                    showAddLinkDialog = false
+                }) {
+                    Text("+ Add")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    newLinkName = ""
+                    newLinkUrl = ""
+                    showAddLinkDialog = false
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@Composable
+fun BrowserPaneView(
+    tab: BrowserTab,
+    webViews: MutableMap<String, WebView>,
+    dailyLinks: List<DailyLink>,
+    modifier: Modifier = Modifier,
+    onUpdateTab: (String, (BrowserTab) -> BrowserTab) -> Unit,
+    onNavigate: (String) -> Unit,
+    onRequestAddLink: () -> Unit,
+    onRemoveLink: (Int) -> Unit,
+    onActivatePane: () -> Unit
+) {
+    if (tab.url == HOME_URL) {
+        Box(
+            modifier = modifier
+                .background(MaterialTheme.colorScheme.background)
+                .clickable { onActivatePane() }
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 110.dp),
+                contentPadding = PaddingValues(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                itemsIndexed(dailyLinks) { index, link ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 2.dp,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onActivatePane()
+                                onNavigate(link.url)
+                            }
+                    ) {
+                        Box(modifier = Modifier.padding(12.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove link",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .align(Alignment.TopEnd)
+                                    .clickable { onRemoveLink(index) }
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp, bottom = 4.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                ) {
+                                    Text(
+                                        text = link.name.take(1).uppercase(),
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = link.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        val swipeDisabledState = remember(tab.swipeDisabled) { tab.swipeDisabled }
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                webViews.getOrPut(tab.id) {
+                    createConfiguredWebView(
+                        context = ctx,
+                        tabId = tab.id,
+                        initialUrl = tab.url,
+                        isSwipeDisabled = { swipeDisabledState },
+                        onUpdateTab = onUpdateTab,
+                        onActivatePane = onActivatePane
+                    )
+                }.also { wv ->
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                }
+            },
+            update = { wv ->
+                wv.setTag(R.id.swipe_disabled_tag, tab.swipeDisabled)
+                if (wv.url == null && tab.url != HOME_URL) {
+                    wv.loadUrl(tab.url)
+                }
+            }
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+private fun createConfiguredWebView(
+    context: Context,
+    tabId: String,
+    initialUrl: String,
+    isSwipeDisabled: () -> Boolean,
+    onUpdateTab: (String, (BrowserTab) -> BrowserTab) -> Unit,
+    onActivatePane: () -> Unit
+): WebView {
+    return WebView(context).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                return false
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (url != null) {
+                    onUpdateTab(tabId) {
+                        it.copy(
+                            url = url,
+                            canGoBack = view?.canGoBack() ?: false,
+                            canGoForward = view?.canGoForward() ?: false
+                        )
+                    }
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                onUpdateTab(tabId) {
+                    it.copy(
+                        url = url ?: it.url,
+                        title = view?.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
+                        canGoBack = view?.canGoBack() ?: false,
+                        canGoForward = view?.canGoForward() ?: false
+                    )
+                }
+            }
+        }
+
+        webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    onUpdateTab(tabId) { it.copy(title = title) }
+                }
+            }
+        }
+
+        var downX = 0f
+        var downY = 0f
+        var lastSwipeAt = 0L
+        val density = context.resources.displayMetrics.density
+        val minSwipePx = 110f * density
+
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    onActivatePane()
+                    downX = event.x
+                    downY = event.y
+                }
+                MotionEvent.ACTION_UP -> {
+                    val disabled = (view.getTag(R.id.swipe_disabled_tag) as? Boolean) ?: isSwipeDisabled()
+                    val now = System.currentTimeMillis()
+                    if (!disabled && now - lastSwipeAt > 500L) {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        if (abs(dx) > minSwipePx && abs(dx) > abs(dy) * 2.2f) {
+                            lastSwipeAt = now
+                            if (dx < 0f && canGoForward()) {
+                                goForward()
+                            } else if (dx > 0f && canGoBack()) {
+                                goBack()
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
+
+        loadUrl(initialUrl)
+    }
+}

@@ -213,7 +213,6 @@
   </style>
 </head>
 <body>
-  <button id="quick-add-link" class="quick-add-link" type="button" title="Add a link" aria-label="Add a link">+</button>
   <div class="container">
     <div id="grid" class="grid"></div>
   </div>
@@ -298,12 +297,7 @@
     const quickLinkUrl = document.getElementById('quick-link-url');
     const cancelAddLink = document.getElementById('cancel-add-link');
 
-    document.getElementById('quick-add-link').addEventListener('click', () => {
-      if (!addLinkDialog.open) {
-        addLinkDialog.showModal();
-      }
-      quickLinkName.focus();
-    });
+
 
     cancelAddLink.addEventListener('click', () => {
       addLinkDialog.close();
