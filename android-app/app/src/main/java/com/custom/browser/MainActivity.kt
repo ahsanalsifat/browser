@@ -148,6 +148,9 @@ fun CustomBrowserApp() {
     var showAddLinkDialog by remember { mutableStateOf(false) }
     var newLinkName by remember { mutableStateOf("") }
     var newLinkUrl by remember { mutableStateOf("") }
+    var frizzWarningMessage by remember { mutableStateOf<String?>(null) }
+    var frizzWarningConfirmLabel by remember { mutableStateOf("Continue") }
+    var frizzWarningAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notePrefs = remember { context.getSharedPreferences("cb_floating_note_prefs", Context.MODE_PRIVATE) }
     var showFloatingNote by remember { mutableStateOf(false) }
     var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
@@ -181,7 +184,7 @@ fun CustomBrowserApp() {
         activateTab(id)
     }
 
-    fun closeTab(id: String) {
+    fun closeTabImmediate(id: String) {
         val tab = tabs.find { it.id == id } ?: return
         val wasActive = id == activeTabId
         webViews.remove(id)?.destroy()
@@ -196,12 +199,33 @@ fun CustomBrowserApp() {
         }
     }
 
-    fun closeAllTabs() {
+    fun closeTab(id: String) {
+        val tab = tabs.find { it.id == id } ?: return
+        if (tab.isFrozen) {
+            frizzWarningMessage = "This tab is frizzed. Are you sure you want to close it?"
+            frizzWarningConfirmLabel = "Close"
+            frizzWarningAction = { closeTabImmediate(id) }
+            return
+        }
+        closeTabImmediate(id)
+    }
+
+    fun closeAllTabsImmediate() {
         webViews.values.forEach { it.destroy() }
         webViews.clear()
         tabs.clear()
         splitMode = false
         createTab(HOME_URL, PaneSide.LEFT)
+    }
+
+    fun closeAllTabs() {
+        if (tabs.any { it.isFrozen }) {
+            frizzWarningMessage = "One or more tabs are frizzed. Are you sure you want to close all tabs?"
+            frizzWarningConfirmLabel = "Close all"
+            frizzWarningAction = { closeAllTabsImmediate() }
+            return
+        }
+        closeAllTabsImmediate()
     }
 
     fun addLinkToHomeScreen(name: String, url: String) {
@@ -288,7 +312,15 @@ fun CustomBrowserApp() {
             ) {
                 IconButton(
                     onClick = {
-                        if (activeTab.url != HOME_URL) webViews[activeTab.id]?.reload()
+                        if (activeTab.url != HOME_URL) {
+                            if (activeTab.isFrozen) {
+                                frizzWarningMessage = "This tab is frizzed. Are you sure you want to reload it?"
+                                frizzWarningConfirmLabel = "Reload"
+                                frizzWarningAction = { webViews[activeTab.id]?.reload() }
+                            } else {
+                                webViews[activeTab.id]?.reload()
+                            }
+                        }
                     },
                     modifier = Modifier
                         .size(34.dp)
@@ -408,6 +440,38 @@ fun CustomBrowserApp() {
                                     onClick = {
                                         menuTabId = null
                                         updateTab(tab.id) { it.copy(swipeDisabled = !it.swipeDisabled) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (tab.isFrozen) "Unfrizz tab" else "Frizz tab") },
+                                    onClick = {
+                                        menuTabId = null
+                                        updateTab(tab.id) { it.copy(isFrozen = !it.isFrozen) }
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Zoom in (${tab.textZoom}%)") },
+                                    enabled = tab.textZoom < 200,
+                                    onClick = {
+                                        menuTabId = null
+                                        updateTab(tab.id) { it.copy(textZoom = (it.textZoom + 15).coerceAtMost(200)) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Zoom out") },
+                                    enabled = tab.textZoom > 50,
+                                    onClick = {
+                                        menuTabId = null
+                                        updateTab(tab.id) { it.copy(textZoom = (it.textZoom - 15).coerceAtLeast(50)) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Reset zoom") },
+                                    enabled = tab.textZoom != 100,
+                                    onClick = {
+                                        menuTabId = null
+                                        updateTab(tab.id) { it.copy(textZoom = 100) }
                                     }
                                 )
                                 HorizontalDivider()
@@ -649,6 +713,36 @@ fun CustomBrowserApp() {
         }
     }
 
+    // Frizz Warning Dialog
+    frizzWarningMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = {
+                frizzWarningMessage = null
+                frizzWarningAction = null
+            },
+            title = { Text("Frizzed Tab Warning") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val action = frizzWarningAction
+                    frizzWarningMessage = null
+                    frizzWarningAction = null
+                    action?.invoke()
+                }) {
+                    Text(frizzWarningConfirmLabel)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    frizzWarningMessage = null
+                    frizzWarningAction = null
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     // Rename Tab Dialog
     renamingTab?.let { target ->
         AlertDialog(
@@ -815,6 +909,9 @@ fun BrowserPaneView(
             },
             update = { wv ->
                 wv.setTag(R.id.swipe_disabled_tag, tab.swipeDisabled)
+                if (wv.settings.textZoom != tab.textZoom) {
+                    wv.settings.textZoom = tab.textZoom
+                }
                 if (wv.url == null && tab.url != HOME_URL) {
                     wv.loadUrl(tab.url)
                 }

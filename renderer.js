@@ -64,12 +64,13 @@ function displayUrl(url) {
 }
 
 function displayHostOrTitle(tab) {
-  if (tab.customTitle) return tab.customTitle;
-  if (!tab.url || tab.url.startsWith('file://')) return '';
+  const prefix = tab.frozen ? '❄️ ' : '';
+  if (tab.customTitle) return prefix + tab.customTitle;
+  if (!tab.url || tab.url.startsWith('file://')) return tab.frozen ? '❄️ Home' : '';
   try {
-    return new URL(tab.url).hostname.replace(/^www\./, '');
+    return prefix + new URL(tab.url).hostname.replace(/^www\./, '');
   } catch {
-    return tab.url;
+    return prefix + tab.url;
   }
 }
 
@@ -327,10 +328,11 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   const tab = {
     id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null,
-    pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false
+    pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false, zoomFactor: 1, frozen: false
   };
 
   webview.addEventListener('dom-ready', () => {
+    try { webview.setZoomFactor(tab.zoomFactor); } catch {}
     webview.executeJavaScript(`
       (() => {
         if (window.__cbSwipeInstalled) return;
@@ -412,6 +414,13 @@ function activateTab(id) {
   lastActiveTabByPane[tab.pane] = id;
   paneLeft .classList.toggle('active-pane', activePane === 'left');
   paneRight.classList.toggle('active-pane', activePane === 'right');
+  if (!splitMode) {
+    paneLeft.classList.toggle('hidden', activePane !== 'left');
+    paneRight.classList.toggle('hidden', activePane !== 'right');
+  } else {
+    paneLeft.classList.remove('hidden');
+    paneRight.classList.remove('hidden');
+  }
 
   tabs.forEach(t => {
     if (t.pane === tab.pane)
@@ -429,8 +438,49 @@ function closeTab(id) {
   if (tab) closeTabs([tab], tab.pane);
 }
 
-function closeTabs(tabsToClose, fallbackPane = activePane) {
+function confirmFrizzWarning(message, actionLabel, onConfirm) {
+  const dialog = document.getElementById('confirm-dialog');
+  const msgEl = document.getElementById('confirm-dialog-message');
+  const cancelBtn = document.getElementById('cancel-confirm-dialog');
+  const acceptBtn = document.getElementById('accept-confirm-dialog');
+  if (!dialog || !msgEl || !cancelBtn || !acceptBtn) {
+    onConfirm();
+    return;
+  }
+  msgEl.textContent = message;
+  acceptBtn.textContent = actionLabel;
+  const cleanup = () => {
+    cancelBtn.removeEventListener('click', onCancel);
+    acceptBtn.removeEventListener('click', onAccept);
+  };
+  const onCancel = () => { cleanup(); dialog.close(); };
+  const onAccept = () => { cleanup(); dialog.close(); onConfirm(); };
+  cancelBtn.addEventListener('click', onCancel);
+  acceptBtn.addEventListener('click', onAccept);
+  if (!dialog.open) dialog.showModal();
+}
+
+function reloadTabSafe(tab) {
+  if (!tab) return;
+  if (tab.frozen) {
+    confirmFrizzWarning('This tab is frizzed. Reloading may lose unsaved work. Continue?', 'Reload', () => {
+      tab.webview.reload();
+    });
+    return;
+  }
+  tab.webview.reload();
+}
+
+function closeTabs(tabsToClose, fallbackPane = activePane, bypassFrizzCheck = false) {
   if (!tabsToClose.length) return;
+  if (!bypassFrizzCheck && tabsToClose.some(tab => tab.frozen)) {
+    const count = tabsToClose.filter(tab => tab.frozen).length;
+    const msg = count === 1
+      ? 'This tab is frizzed. Are you sure you want to close it?'
+      : `${count} frizzed tabs are included. Are you sure you want to close them?`;
+    confirmFrizzWarning(msg, 'Close', () => closeTabs(tabsToClose, fallbackPane, true));
+    return;
+  }
   const closingIds = new Set(tabsToClose.map(tab => tab.id));
   const activeTabWasClosed = closingIds.has(activeTabId);
 
@@ -505,6 +555,15 @@ function showTabMenu(event, tab, startRename) {
   addItem(tab.swipeDisabled ? 'Enable swipe for this tab' : 'Disable swipe for this tab', () => {
     tab.swipeDisabled = !tab.swipeDisabled;
   });
+  addItem(tab.frozen ? 'Unfrizz tab' : 'Frizz tab', () => {
+    tab.frozen = !tab.frozen;
+    renderTabs();
+  });
+  addSeparator();
+  addItem(`Zoom in (${Math.round(tab.zoomFactor * 100)}%)`, () => setTabZoom(tab, tab.zoomFactor + 0.1), tab.zoomFactor >= 2.5);
+  addItem('Zoom out', () => setTabZoom(tab, tab.zoomFactor - 0.1), tab.zoomFactor <= 0.5);
+  addItem('Reset zoom', () => setTabZoom(tab, 1), tab.zoomFactor === 1);
+  addSeparator();
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
 
@@ -727,7 +786,7 @@ function goForward() {
 
 btnBack?.addEventListener('click', goBack);
 btnForward?.addEventListener('click', goForward);
-btnReload.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.reload(); });
+btnReload.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) reloadTabSafe(t); });
 btnHome.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnFavoritesHome?.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnNewTab?.addEventListener('click', () => createTab(START_PAGE_URL, activePane));
@@ -877,6 +936,32 @@ window.addEventListener('wheel', e => {
   if (ax > 50 && ax > ay * 2) { lastSwipe = now; e.deltaX < 0 ? goBack() : goForward(); }
 }, { passive: true });
 
+function setTabZoom(tab, nextZoom) {
+  if (!tab) return;
+  const clamped = Math.min(2.5, Math.max(0.5, Math.round(nextZoom * 10) / 10));
+  tab.zoomFactor = clamped;
+  try { tab.webview.setZoomFactor(clamped); } catch {}
+}
+
+window.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab) return;
+  if (e.key === '=' || e.key === '+') {
+    e.preventDefault();
+    setTabZoom(tab, tab.zoomFactor + 0.1);
+  } else if (e.key === '-') {
+    e.preventDefault();
+    setTabZoom(tab, tab.zoomFactor - 0.1);
+  } else if (e.key === '0') {
+    e.preventDefault();
+    setTabZoom(tab, 1);
+  } else if (e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    reloadTabSafe(tab);
+  }
+});
+
 /* ── start-page link navigation ──────────────────────── */
 ipcRenderer.on('start-page-navigate', (_e, url) => {
   const tab = tabs.find(t => t.id === activeTabId);
@@ -886,11 +971,14 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 /* ── Split view ──────────────────────────────────────── */
 function setSplitMode(enabled, createDefaultTab = true) {
   splitMode = enabled;
-  paneRight.classList.toggle('hidden', !splitMode);
   btnSplit?.classList.toggle('active', splitMode);
-  if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
-    createTab(START_PAGE_URL, 'right');
-  } else if (!splitMode) {
+  if (splitMode) {
+    paneLeft.classList.remove('hidden');
+    paneRight.classList.remove('hidden');
+    if (createDefaultTab && !tabs.some(t => t.pane === 'right')) {
+      createTab(START_PAGE_URL, 'right');
+    }
+  } else {
     const currentActive = tabs.find(t => t.id === activeTabId);
     const rightTabs = tabs.filter(t => t.pane === 'right');
     const shouldKeepRightActive =
@@ -903,13 +991,9 @@ function setSplitMode(enabled, createDefaultTab = true) {
       if (isUntouchedHome && (!shouldKeepRightActive || t.id !== currentActive?.id) && tabs.some(item => item.pane === 'left')) {
         t.webview.remove();
         tabs = tabs.filter(item => item.id !== t.id);
-      } else {
-        t.pane = 'left';
-        paneLeft.appendChild(t.webview);
       }
     });
 
-    activePane = 'left';
     const targetTab =
       (shouldKeepRightActive ? currentActive : null) ||
       tabs.find(t => t.id === lastActiveTabByPane.left) ||

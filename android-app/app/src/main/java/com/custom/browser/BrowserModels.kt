@@ -20,7 +20,9 @@ data class BrowserTab(
     val pane: PaneSide = PaneSide.LEFT,
     val swipeDisabled: Boolean = false,
     val canGoBack: Boolean = false,
-    val canGoForward: Boolean = false
+    val canGoForward: Boolean = false,
+    val textZoom: Int = 100,
+    val isFrozen: Boolean = false
 )
 
 data class DailyLink(
@@ -88,11 +90,12 @@ fun normalizeUrl(raw: String): String {
 }
 
 fun displayHostOrTitle(tab: BrowserTab): String {
-    if (!tab.customTitle.isNullOrBlank()) return tab.customTitle
-    if (tab.url == HOME_URL) return "Home"
+    val prefix = if (tab.isFrozen) "❄️ " else ""
+    if (!tab.customTitle.isNullOrBlank()) return prefix + tab.customTitle
+    if (tab.url == HOME_URL) return prefix + "Home"
     return try {
-        Uri.parse(tab.url).host?.removePrefix("www.") ?: tab.title
+        prefix + (Uri.parse(tab.url).host?.removePrefix("www.") ?: tab.title)
     } catch (_: Exception) {
-        tab.title
+        prefix + tab.title
     }
 }
