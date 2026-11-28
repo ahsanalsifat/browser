@@ -443,7 +443,14 @@ function showTabMenu(event, tab, startRename) {
   const paneTabs = tabs.filter(item => item.pane === tab.pane);
   const tabIndex = paneTabs.findIndex(item => item.id === tab.id);
 
+  const isWebPage = /^https?:\/\//i.test(tab.url);
   addItem('Rename tab', startRename);
+  addItem('Add to home screen', () => {
+    addLinkToHomeScreen({
+      name: (tab.customTitle || tab.title || displayHostOrTitle(tab) || 'Saved Link').trim(),
+      url: tab.url
+    });
+  }, !isWebPage);
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
 
@@ -702,14 +709,8 @@ renameTabForm.addEventListener('submit', event => {
   renamingTabId = null;
 });
 
-quickAddForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  const link = {
-    name: quickLinkName.value.trim(),
-    url: normalizeUrl(quickLinkUrl.value)
-  };
-  if (!link.name || !link.url) return;
-
+async function addLinkToHomeScreen(link) {
+  if (!link?.name || !link?.url) return;
   const homeTabs = tabs.filter(tab => tab.url.split('?')[0] === START_PAGE_URL);
   if (homeTabs.length > 0) {
     try {
@@ -718,12 +719,21 @@ quickAddForm.addEventListener('submit', async event => {
         extraTab.webview.executeJavaScript('window.render && window.render()').catch(() => {});
       }
       renderFavoritesBar();
-    } catch {
-      openStartPageWithLink(link);
-    }
-  } else {
-    openStartPageWithLink(link);
+      return;
+    } catch {}
   }
+  openStartPageWithLink(link);
+}
+
+quickAddForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const link = {
+    name: quickLinkName.value.trim(),
+    url: normalizeUrl(quickLinkUrl.value)
+  };
+  if (!link.name || !link.url) return;
+
+  await addLinkToHomeScreen(link);
   addLinkDialog.close();
   quickAddForm.reset();
 });
