@@ -6,7 +6,6 @@
   <title>Daily Links</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: linear-gradient(145deg, #f0f4ff 0%, #e8ecf4 100%);
@@ -17,9 +16,7 @@
       padding: 50px 24px 40px;
       color: #1d1d1f;
     }
-
     .container { width: 100%; max-width: 760px; }
-
     .quick-add-link {
       position: fixed;
       top: 24px;
@@ -41,20 +38,16 @@
       cursor: pointer;
       transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
-
     .quick-add-link:hover {
       transform: scale(1.06);
       box-shadow: 0 8px 20px rgba(0,0,0,0.28), inset 0 1px rgba(255,255,255,0.4);
     }
-
-    /* ---- Grid of link cards ---- */
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
       gap: 18px;
       margin-bottom: 32px;
     }
-
     .card {
       position: relative;
       background: #ffffff;
@@ -70,12 +63,10 @@
       border: 1px solid rgba(0,0,0,0.05);
       user-select: none;
     }
-
     .card:hover {
       transform: translateY(-3px);
       box-shadow: 0 8px 24px rgba(0,0,0,0.11);
     }
-
     .card-icon {
       width: 72px;
       height: 72px;
@@ -96,7 +87,6 @@
       height: 52px;
       object-fit: contain;
     }
-
     .card-title {
       font-size: 13px;
       font-weight: 600;
@@ -106,7 +96,6 @@
       white-space: nowrap;
       width: 100%;
     }
-
     .remove-btn {
       position: absolute;
       top: 7px;
@@ -126,26 +115,100 @@
     }
     .card:hover .remove-btn { opacity: 1; }
     .remove-btn:hover { background: #ff3b30; color: #fff; }
-
+    .add-link-dialog {
+      width: min(420px, calc(100vw - 32px));
+      margin: auto;
+      padding: 22px;
+      color: #1d1d1f;
+      background: #fff;
+      border: 1px solid #d2d2d7;
+      border-radius: 14px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.24);
+    }
+    .add-link-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(4px);
+    }
+    .add-link-dialog h2 {
+      margin-bottom: 16px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .add-link-dialog input {
+      width: 100%;
+      height: 38px;
+      margin-bottom: 10px;
+      padding: 0 11px;
+      color: inherit;
+      background: #fff;
+      border: 1px solid #d2d2d7;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    .add-link-dialog input:focus {
+      border-color: #007aff;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .dialog-actions button {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .dialog-cancel {
+      background: rgba(0, 0, 0, 0.06);
+      color: inherit;
+    }
+    .dialog-cancel:hover {
+      background: rgba(0, 0, 0, 0.12);
+    }
+    .dialog-submit {
+      color: #fff;
+      background: #007aff;
+    }
+    .dialog-submit:hover {
+      background: #0066d6;
+    }
     @media (prefers-color-scheme: dark) {
       body {
         color: #f5f5f7;
         background: linear-gradient(145deg, #1c1c1e 0%, #121214 100%);
       }
-
       .card {
         background: #2c2c2e;
         border-color: #48484a;
         box-shadow: 0 2px 10px rgba(0,0,0,0.24);
       }
-
       .card:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.38); }
-
       .remove-btn {
         color: #f5f5f7;
         background: rgba(255,255,255,0.14);
       }
-
+      .add-link-dialog {
+        color: #f5f5f7;
+        background: #2b2d34;
+        border-color: #545458;
+      }
+      .add-link-dialog input {
+        color: #f5f5f7;
+        background: #1c1c1e;
+        border-color: #545458;
+      }
+      .add-link-dialog input::placeholder { color: #98989d; }
+      .dialog-cancel {
+        background: rgba(255, 255, 255, 0.1);
+      }
+      .dialog-cancel:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
     }
   </style>
 </head>
@@ -153,8 +216,19 @@
   <button id="quick-add-link" class="quick-add-link" type="button" title="Add a link" aria-label="Add a link">+</button>
   <div class="container">
     <div id="grid" class="grid"></div>
-
   </div>
+
+  <dialog id="add-link-dialog" class="add-link-dialog">
+    <form id="quick-add-form">
+      <h2>Add a link</h2>
+      <input id="quick-link-name" type="text" placeholder="Name (e.g. YouTube)" required />
+      <input id="quick-link-url" type="text" placeholder="URL (e.g. youtube.com)" required />
+      <div class="dialog-actions">
+        <button id="cancel-add-link" class="dialog-cancel" type="button">Cancel</button>
+        <button class="dialog-submit" type="submit">+ Add</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     const KEY = 'cb_daily_links_v2';
@@ -162,7 +236,6 @@
       '#FF3B30','#FF9500','#FFCC00','#34C759',
       '#5AC8FA','#007AFF','#5856D6','#AF52DE','#FF2D55'
     ];
-
     const DEFAULT_LINKS = [
       { name: 'Google',  url: 'https://www.google.com' },
       { name: 'YouTube', url: 'https://www.youtube.com' },
@@ -175,16 +248,26 @@
         return v ? JSON.parse(v) : DEFAULT_LINKS;
       } catch { return DEFAULT_LINKS; }
     }
-    function save(links) { localStorage.setItem(KEY, JSON.stringify(links)); }
+
+    function save(links) {
+      localStorage.setItem(KEY, JSON.stringify(links));
+    }
+
+    function normalizeUrl(raw) {
+      const t = raw.trim();
+      if (!t) return '';
+      return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+    }
 
     function addLink(link) {
-      if (!link.name || !link.url) return;
+      const name = (link?.name || '').trim();
+      const url = normalizeUrl(link?.url || '');
+      if (!name || !url) return;
       const links = load();
-      links.push(link);
+      links.push({ name, url });
       save(links);
       render();
     }
-
     window.addDailyLink = addLink;
 
     function colorFor(name) {
@@ -201,19 +284,48 @@
       return '';
     }
 
-    function normalizeUrl(raw) {
-      const t = raw.trim();
-      return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+    function navigate(url) {
+      // Works inside Electron <webview> without needing nodeIntegration
+      window.location.href = url;
     }
 
-    function navigate(url) {
-      // Tell the parent renderer to load this URL in the active webview
-      try { require('electron').ipcRenderer.send('start-page-navigate', url); }
-      catch { window.location.href = url; }
-    }
+    const addLinkDialog = document.getElementById('add-link-dialog');
+    const quickAddForm = document.getElementById('quick-add-form');
+    const quickLinkName = document.getElementById('quick-link-name');
+    const quickLinkUrl = document.getElementById('quick-link-url');
+    const cancelAddLink = document.getElementById('cancel-add-link');
 
     document.getElementById('quick-add-link').addEventListener('click', () => {
-      try { require('electron').ipcRenderer.send('open-add-link-dialog'); } catch {}
+      if (!addLinkDialog.open) {
+        addLinkDialog.showModal();
+      }
+      quickLinkName.focus();
+    });
+
+    cancelAddLink.addEventListener('click', () => {
+      addLinkDialog.close();
+      quickAddForm.reset();
+    });
+
+    addLinkDialog.addEventListener('click', (event) => {
+      if (event.target === addLinkDialog) {
+        addLinkDialog.close();
+        quickAddForm.reset();
+      }
+    });
+
+    quickAddForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      addLink({
+        name: quickLinkName.value,
+        url: quickLinkUrl.value
+      });
+      addLinkDialog.close();
+      quickAddForm.reset();
+    });
+
+    window.addEventListener('storage', (event) => {
+      if (event.key === KEY) render();
     });
 
     function render() {
@@ -229,7 +341,6 @@
         const icon = document.createElement('div');
         icon.className = 'card-icon';
 
-        // Try to load the real site favicon via Google's favicon service
         const domain = (() => {
           try { return new URL(link.url).hostname; } catch { return ''; }
         })();
@@ -269,6 +380,7 @@
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-btn';
         removeBtn.textContent = '×';
+        removeBtn.title = 'Remove link';
         removeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           const updated = load().filter((_, idx) => idx !== i);
@@ -287,7 +399,7 @@
     const quickName = query.get('addName');
     const quickUrl = query.get('addUrl');
     if (quickName && quickUrl) {
-      addLink({ name: quickName, url: normalizeUrl(quickUrl) });
+      addLink({ name: quickName, url: quickUrl });
       history.replaceState(null, '', window.location.pathname);
     }
 

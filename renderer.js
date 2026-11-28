@@ -67,10 +67,10 @@ function saveVisitedPage(tab) {
 function makeSuggestions(value) {
   const query = value.trim().toLowerCase();
   if (!query) return [];
-
   const sites = [...START_PAGE_LINKS, ...readHistory()];
   const seen = new Set();
   const matches = [];
+
   for (const item of sites) {
     let host = '';
     try { host = new URL(item.url).hostname; } catch { continue; }
@@ -97,6 +97,7 @@ function makeSuggestions(value) {
     url: `https://www.google.com/search?q=${encodeURIComponent(value.trim())}`,
     type: 'search'
   });
+
   return matches;
 }
 
@@ -110,6 +111,7 @@ function renderSuggestionOptions(items) {
   suggestionItems = items;
   urlSuggestions.replaceChildren();
   selectedSuggestionIndex = -1;
+
   if (!suggestionItems.length) {
     hideSuggestions();
     return;
@@ -121,17 +123,21 @@ function renderSuggestionOptions(items) {
     option.className = 'url-suggestion';
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', 'false');
+
     const title = document.createElement('span');
     title.className = 'url-suggestion-title';
     title.textContent = item.title;
+
     const detail = document.createElement('span');
     detail.className = 'url-suggestion-detail';
     detail.textContent = item.detail;
+
     option.append(title, detail);
     option.addEventListener('pointerdown', event => event.preventDefault());
     option.addEventListener('click', () => chooseSuggestion(index));
     urlSuggestions.appendChild(option);
   });
+
   urlSuggestions.hidden = false;
   urlInput.setAttribute('aria-expanded', 'true');
 }
@@ -149,7 +155,6 @@ function renderSuggestions(fetchOnline = true) {
     try {
       const predictions = await ipcRenderer.invoke('search-suggestions', query);
       if (requestId !== suggestionRequestId || urlInput.value.trim() !== query || urlSuggestions.hidden) return;
-
       const local = makeSuggestions(query);
       const sites = local.filter(item => item.type === 'website');
       const exactSearch = local.find(item => item.type === 'search');
@@ -238,29 +243,6 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
   });
 
-  // Inject swipe-to-navigate inside each webview page
-  webview.addEventListener('dom-ready', () => {
-    webview.executeJavaScript(`
-      (function(){
-        if (window.__swipeAttached) return;
-        window.__swipeAttached = true;
-        const tabId = '${id}';
-        let last = 0;
-        window.addEventListener('wheel', function(e){
-          const now = Date.now();
-          if (now - last < 600) return;
-          const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-          if (ax > 50 && ax > ay * 2) {
-            last = now;
-            require('electron').ipcRenderer.send(
-              'webview-history-swipe', tabId, e.deltaX < 0 ? 'back' : 'forward'
-            );
-          }
-        }, { passive: true });
-      })();
-    `).catch(() => {});
-  });
-
   tabs.push(tab);
   activateTab(id);
 }
@@ -269,10 +251,8 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 function activateTab(id) {
   const tab = tabs.find(t => t.id === id);
   if (!tab) return;
-
   activeTabId = id;
   activePane  = tab.pane;
-
   paneLeft .classList.toggle('active-pane', activePane === 'left');
   paneRight.classList.toggle('active-pane', activePane === 'right');
 
@@ -293,9 +273,9 @@ function closeTab(id) {
 
 function closeTabs(tabsToClose, fallbackPane = activePane) {
   if (!tabsToClose.length) return;
-
   const closingIds = new Set(tabsToClose.map(tab => tab.id));
   const activeTabWasClosed = closingIds.has(activeTabId);
+
   tabsToClose.forEach(tab => tab.webview.remove());
   tabs = tabs.filter(tab => !closingIds.has(tab.id));
 
@@ -315,7 +295,6 @@ function closeTabs(tabsToClose, fallbackPane = activePane) {
 
 function showTabMenu(event, tab, startRename) {
   document.querySelector('.tab-context-menu')?.remove();
-
   const menu = document.createElement('div');
   menu.className = 'tab-context-menu';
   menu.setAttribute('role', 'menu');
@@ -362,6 +341,7 @@ function showTabMenu(event, tab, startRename) {
   addItem('Rename tab', startRename);
   addItem('Close tab', () => closeTab(tab.id));
   addSeparator();
+
   if (splitMode) {
     addItem('Close split view', () => setSplitMode(false));
   } else {
@@ -371,6 +351,7 @@ function showTabMenu(event, tab, startRename) {
       createTab(tab.url, otherPane);
     });
   }
+
   addSeparator();
   addItem('Close tabs to the left', () => {
     closeTabs(paneTabs.slice(0, tabIndex), tab.pane);
@@ -410,11 +391,13 @@ function renderTabs() {
 
     const leadingControl = document.createElement('span');
     leadingControl.className = 'tab-leading-control';
+
     const favicon = document.createElement('img');
     favicon.className = 'tab-favicon';
     favicon.alt = '';
     favicon.hidden = !tab.favicon;
     if (tab.favicon) favicon.src = tab.favicon;
+
     const fallbackIcon = document.createElement('span');
     fallbackIcon.className = 'tab-favicon-fallback';
     fallbackIcon.textContent = '🌐';
@@ -424,7 +407,6 @@ function renderTabs() {
       const inp = document.createElement('input');
       inp.className = 'tab-rename-input';
       inp.value = tab.customTitle || tab.title;
-
       function commit() {
         tab.customTitle = inp.value.trim() || null;
         renderTabs();
@@ -434,7 +416,6 @@ function renderTabs() {
         if (ev.key === 'Enter')  commit();
         if (ev.key === 'Escape') renderTabs();
       });
-
       el.replaceChild(inp, titleSpan);
       inp.focus(); inp.select();
     }
@@ -467,7 +448,6 @@ function renderTabs() {
     tabBar.appendChild(el);
   });
 
-  // + New Tab button at the end of tab bar
   const btn = document.createElement('button');
   btn.className = 'tab-new-btn';
   btn.textContent = '+';
@@ -564,17 +544,19 @@ quickAddForm.addEventListener('submit', async event => {
   };
   if (!link.name || !link.url) return;
 
-  const homeTab = tabs.find(tab => tab.url.split('?')[0] === START_PAGE_URL);
-  if (homeTab) {
+  const homeTabs = tabs.filter(tab => tab.url.split('?')[0] === START_PAGE_URL);
+  if (homeTabs.length > 0) {
     try {
-      await homeTab.webview.executeJavaScript(`window.addDailyLink(${JSON.stringify(link)})`);
+      await homeTabs[0].webview.executeJavaScript(`window.addDailyLink(${JSON.stringify(link)})`);
+      for (const extraTab of homeTabs.slice(1)) {
+        extraTab.webview.executeJavaScript('window.render && window.render()').catch(() => {});
+      }
     } catch {
       openStartPageWithLink(link);
     }
   } else {
     openStartPageWithLink(link);
   }
-
   addLinkDialog.close();
   quickAddForm.reset();
 });
@@ -616,7 +598,6 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 function setSplitMode(enabled, createDefaultTab = true) {
   splitMode = enabled;
   paneRight.classList.toggle('hidden', !splitMode);
-
   if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
     createTab(START_PAGE_URL, 'right');
   } else if (!splitMode) {
