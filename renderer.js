@@ -305,16 +305,27 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     pendingHistoryDirection: null, animationTimer: null
   };
 
+  webview.addEventListener('console-message', (e) => {
+    if (typeof e.message === 'string' && e.message.startsWith('__CB_DAILY_LINKS__:')) {
+      try {
+        const json = e.message.slice('__CB_DAILY_LINKS__:'.length);
+        JSON.parse(json);
+        localStorage.setItem(DAILY_LINKS_KEY, json);
+        renderFavoritesBar();
+      } catch {}
+    }
+  });
+
   webview.addEventListener('page-title-updated', (e) => {
     tab.title = e.title || 'New Tab';
     saveVisitedPage(tab);
-    renderTabs();
+    if (document.activeElement !== activeUrlInput) renderTabs();
   });
 
   webview.addEventListener('page-favicon-updated', (e) => {
     if (e.favicons?.length) {
       tab.favicon = e.favicons[0];
-      renderTabs();
+      if (document.activeElement !== activeUrlInput) renderTabs();
     }
   });
 
@@ -322,14 +333,14 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     tab.url = e.url;
     saveVisitedPage(tab);
     tab.favicon = null;
-    renderTabs();
+    if (document.activeElement !== activeUrlInput) renderTabs();
     animateHistoryNavigation(tab);
   });
 
   webview.addEventListener('did-navigate-in-page', (e) => {
     tab.url = e.url;
     animateHistoryNavigation(tab);
-    if (tab.id === activeTabId) renderTabs();
+    if (tab.id === activeTabId && document.activeElement !== activeUrlInput) renderTabs();
   });
 
   tabs.push(tab);
@@ -537,6 +548,10 @@ function renderTabs() {
           el.classList.remove('editing');
           inp.value = displayHostOrTitle(tab);
         }, 120);
+      });
+
+      el.addEventListener('click', (e) => {
+        if (!e.target.closest('.tab-close')) inp.focus();
       });
 
       inp.addEventListener('keydown', event => {

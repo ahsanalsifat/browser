@@ -251,6 +251,9 @@
 
     function save(links) {
       localStorage.setItem(KEY, JSON.stringify(links));
+      try {
+        console.info('__CB_DAILY_LINKS__:' + JSON.stringify(links));
+      } catch {}
     }
 
     function normalizeUrl(raw) {
