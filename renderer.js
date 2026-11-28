@@ -59,6 +59,7 @@ function displayUrl(url) {
 }
 
 function displayHostOrTitle(tab) {
+  if (tab.customTitle) return tab.customTitle;
   if (!tab.url || tab.url.startsWith('file://')) return '';
   try {
     return new URL(tab.url).hostname.replace(/^www\./, '');
@@ -777,8 +778,8 @@ window.addEventListener('wheel', e => {
 /* ── start-page link navigation ──────────────────────── */
 ipcRenderer.on('start-page-navigate', (_e, url) => {
   const tab = tabs.find(t => t.id === activeTabId);
-  if (tab) tab.webview.loadURL(url);
-});
+  if (tab) tab.webview.loadURL(url);}
+);
 
 /* ── Split view ──────────────────────────────────────── */
 function setSplitMode(enabled, createDefaultTab = true) {
