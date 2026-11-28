@@ -3,6 +3,8 @@ package com.custom.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -14,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -47,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -71,8 +75,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,6 +146,9 @@ fun CustomBrowserApp() {
     var showAddLinkDialog by remember { mutableStateOf(false) }
     var newLinkName by remember { mutableStateOf("") }
     var newLinkUrl by remember { mutableStateOf("") }
+    val notePrefs = remember { context.getSharedPreferences("cb_floating_note_prefs", Context.MODE_PRIVATE) }
+    var showFloatingNote by remember { mutableStateOf(false) }
+    var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
 
     val activeTab = tabs.find { it.id == activeTabId } ?: tabs.first()
     val tabListState = rememberLazyListState()
@@ -282,16 +296,19 @@ fun CustomBrowserApp() {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
                 }
 
-                LazyRow(
-                    state = tabListState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
+                    LazyRow(
+                        state = tabListState,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     items(tabs, key = { it.id }) { tab ->
                         val isActive = tab.id == activeTabId
                         Box {
@@ -300,8 +317,11 @@ fun CustomBrowserApp() {
                                 color = if (isActive) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shadowElevation = if (isActive) 2.dp else 0.dp,
                                 modifier = Modifier
-                                    .height(32.dp)
-                                    .widthIn(min = if (isActive) 150.dp else 96.dp, max = 230.dp)
+                                    .height(30.dp)
+                                    .widthIn(
+                                        min = if (isActive && isEditingUrl) 140.dp else 48.dp,
+                                        max = if (isActive && isEditingUrl) 220.dp else 160.dp
+                                    )
                                     .combinedClickable(
                                         onClick = {
                                             if (isActive) {
@@ -315,9 +335,9 @@ fun CustomBrowserApp() {
                                     )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (isActive && isEditingUrl) {
                                         BasicTextField(
@@ -426,6 +446,7 @@ fun CustomBrowserApp() {
                             }
                         }
                     }
+                    }
                 }
 
                 Row(
@@ -456,6 +477,17 @@ fun CustomBrowserApp() {
                             contentDescription = "Split View",
                             tint = if (splitMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showFloatingNote = !showFloatingNote },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.EditNote,
+                            contentDescription = "Quick Note",
+                            tint = if (showFloatingNote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -562,6 +594,55 @@ fun CustomBrowserApp() {
                     },
                     onActivatePane = { activateTab(rightTab.id) }
                 )
+            }
+        }
+    }
+
+    // Floating Quick Note overlay
+    if (showFloatingNote) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                modifier = Modifier.width(270.dp)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Quick Note",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        IconButton(
+                            onClick = { showFloatingNote = false },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close note", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = floatingNoteText,
+                        onValueChange = { next ->
+                            floatingNoteText = next
+                            notePrefs.edit().putString("note_text", next).apply()
+                        },
+                        placeholder = { Text("Write a quick note...", fontSize = 13.sp) },
+                        minLines = 4,
+                        maxLines = 7,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -693,20 +774,10 @@ fun BrowserPaneView(
                                     .fillMaxWidth()
                                     .padding(top = 10.dp, bottom = 4.dp)
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                ) {
-                                    Text(
-                                        text = link.name.take(1).uppercase(),
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
+                                LinkFaviconBox(
+                                    name = link.name,
+                                    url = link.url
+                                )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = link.name,
@@ -838,5 +909,64 @@ private fun createConfiguredWebView(
         }
 
         loadUrl(initialUrl)
+    }
+}
+
+@Composable
+private fun LinkFaviconBox(name: String, url: String) {
+    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+        value = withContext(Dispatchers.IO) {
+            val host = try {
+                Uri.parse(url).host?.removePrefix("www.") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+            if (host.isEmpty()) return@withContext null
+            val candidates = listOf(
+                "https://www.google.com/s2/favicons?domain=${Uri.encode(host)}&sz=128",
+                "https://icons.duckduckgo.com/ip3/${Uri.encode(host)}.ico"
+            )
+            for (candidate in candidates) {
+                try {
+                    val conn = (URL(candidate).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 3000
+                        readTimeout = 3000
+                        instanceFollowRedirects = true
+                    }
+                    conn.inputStream.use { stream ->
+                        val bmp = BitmapFactory.decodeStream(stream)
+                        if (bmp != null && bmp.width > 1) {
+                            return@withContext bmp.asImageBitmap()
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            null
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (iconBitmap != null) Color.White else MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        val bmp = iconBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = name,
+                modifier = Modifier.size(38.dp)
+            )
+        } else {
+            Text(
+                text = name.take(1).uppercase(),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
     }
 }

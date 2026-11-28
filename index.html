@@ -13,12 +13,15 @@
       <button id="btn-reload" title="Reload">&#8635;</button>
     </div>
 
-    <div id="compact-strip" class="compact-strip" role="tablist"></div>
+    <div class="compact-strip-wrap">
+      <div id="compact-strip" class="compact-strip" role="tablist"></div>
+    </div>
 
     <div class="action-capsule">
       <button id="btn-home" title="Home">&#8962;</button>
       <button id="btn-new-tab" title="New Tab">+</button>
       <button id="btn-split" title="Toggle Split View">&#9707;</button>
+      <button id="btn-note" title="Floating Note">&#9998;</button>
     </div>
 
     <div id="url-suggestions" class="url-suggestions" role="listbox" hidden></div>
@@ -51,6 +54,14 @@
     <div id="pane-left" class="pane active-pane"></div>
     <div id="pane-right" class="pane hidden"></div>
   </main>
+
+  <aside id="floating-note" class="floating-note" hidden>
+    <div id="floating-note-header" class="floating-note-header">
+      <span>Quick Note</span>
+      <button id="btn-close-note" type="button" title="Close note" aria-label="Close note">&times;</button>
+    </div>
+    <textarea id="floating-note-text" class="floating-note-text" placeholder="Write a quick note..."></textarea>
+  </aside>
 
   <script src="renderer.js"></script>
 </body>

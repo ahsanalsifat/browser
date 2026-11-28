@@ -67,9 +67,19 @@ button.active {
   color: #fff;
 }
 
-.compact-strip {
+.compact-strip-wrap {
   flex: 1;
   min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  -webkit-app-region: drag;
+}
+
+.compact-strip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -81,6 +91,7 @@ button.active {
   overscroll-behavior-x: contain;
   scroll-behavior: smooth;
   scrollbar-width: none;
+  -webkit-app-region: no-drag;
 }
 
 .compact-strip::-webkit-scrollbar {
@@ -90,9 +101,10 @@ button.active {
 .compact-tab {
   position: relative;
   z-index: 1;
-  flex: 1 1 130px;
+  flex: 0 1 180px;
+  width: 180px;
   min-width: 110px;
-  max-width: 240px;
+  max-width: 220px;
   height: 30px;
   display: flex;
   align-items: center;
@@ -131,9 +143,10 @@ button.active {
   left: 0;
   right: 0;
   z-index: 3;
-  flex: 1.7 1 260px;
+  flex: 0 1 340px;
+  width: 340px;
   min-width: 200px;
-  max-width: 460px;
+  max-width: 420px;
   justify-content: flex-start;
   background: #ffffff;
   color: #17191f;
@@ -569,4 +582,72 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
     border-color: #545458;
   }
   .add-link-dialog input::placeholder { color: #98989d; }
+  .floating-note {
+    color: #f5f5f7;
+    background: rgba(38, 40, 47, 0.94);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+  .floating-note-header {
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+  }
+  .floating-note-text {
+    color: #f5f5f7;
+  }
+}
+
+.floating-note {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 900;
+  width: 280px;
+  height: 210px;
+  min-width: 200px;
+  min-height: 140px;
+  resize: both;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: rgba(250, 251, 255, 0.94);
+  border: 1px solid rgba(120, 130, 150, 0.25);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(24, 35, 55, 0.22);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.floating-note[hidden] {
+  display: none;
+}
+
+.floating-note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(120, 130, 150, 0.18);
+  cursor: move;
+  user-select: none;
+}
+
+.floating-note-header button {
+  padding: 0 6px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.floating-note-text {
+  flex: 1;
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 10px;
+  background: transparent;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
 }

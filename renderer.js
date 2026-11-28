@@ -23,6 +23,11 @@ const quickLinkUrl = document.getElementById('quick-link-url');
 const renameTabDialog = document.getElementById('rename-tab-dialog');
 const renameTabForm = document.getElementById('rename-tab-form');
 const renameTabInput = document.getElementById('rename-tab-input');
+const btnNote = document.getElementById('btn-note');
+const floatingNote = document.getElementById('floating-note');
+const floatingNoteHeader = document.getElementById('floating-note-header');
+const floatingNoteText = document.getElementById('floating-note-text');
+const btnCloseNote = document.getElementById('btn-close-note');
 let renamingTabId = null;
 
 let tabs       = [];
@@ -711,6 +716,49 @@ btnHome.addEventListener('click', () => { const t = tabs.find(t => t.id === acti
 btnFavoritesHome?.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnNewTab?.addEventListener('click', () => createTab(START_PAGE_URL, activePane));
 btnSplit?.addEventListener('click', () => setSplitMode(!splitMode));
+
+const FLOATING_NOTE_KEY = 'cb_floating_note_v1';
+if (floatingNoteText) {
+  try { floatingNoteText.value = localStorage.getItem(FLOATING_NOTE_KEY) || ''; } catch {}
+  floatingNoteText.addEventListener('input', () => {
+    try { localStorage.setItem(FLOATING_NOTE_KEY, floatingNoteText.value); } catch {}
+  });
+}
+
+function toggleFloatingNote(forceOpen) {
+  if (!floatingNote) return;
+  const show = typeof forceOpen === 'boolean' ? forceOpen : floatingNote.hidden;
+  floatingNote.hidden = !show;
+  btnNote?.classList.toggle('active', show);
+  if (show) floatingNoteText?.focus();
+}
+
+btnNote?.addEventListener('click', () => toggleFloatingNote());
+btnCloseNote?.addEventListener('click', () => toggleFloatingNote(false));
+
+if (floatingNote && floatingNoteHeader) {
+  let dragging = false;
+  let offsetX = 0;
+  let offsetY = 0;
+  floatingNoteHeader.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    dragging = true;
+    const rect = floatingNote.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    floatingNoteHeader.setPointerCapture(e.pointerId);
+  });
+  floatingNoteHeader.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const left = Math.max(8, Math.min(window.innerWidth - floatingNote.offsetWidth - 8, e.clientX - offsetX));
+    const top = Math.max(56, Math.min(window.innerHeight - floatingNote.offsetHeight - 8, e.clientY - offsetY));
+    floatingNote.style.left = left + 'px';
+    floatingNote.style.top = top + 'px';
+    floatingNote.style.right = 'auto';
+    floatingNote.style.bottom = 'auto';
+  });
+  floatingNoteHeader.addEventListener('pointerup', () => { dragging = false; });
+}
 
 function showAddLinkDialog() {
   if (!addLinkDialog.open) addLinkDialog.showModal();
