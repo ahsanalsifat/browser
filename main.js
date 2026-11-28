@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const https = require('https');
@@ -85,6 +85,15 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  const cleanUa = app.userAgentFallback
+    .replace(/Electron\/[^\s]+\s?/g, '')
+    .replace(/custom-browser\/[^\s]+\s?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  app.userAgentFallback = cleanUa;
+  const browserSession = session.fromPartition('persist:browser');
+  browserSession.setUserAgent(cleanUa);
+  browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   createWindow();
   if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify();
   app.on('activate', () => {

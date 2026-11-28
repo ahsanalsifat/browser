@@ -337,6 +337,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   webview.src   = url;
   webview.dataset.tabId = id;
   webview.setAttribute('allowpopups', '');
+  webview.setAttribute('partition', 'persist:browser');
 
   const targetPane = pane === 'right' ? paneRight : paneLeft;
   targetPane.appendChild(webview);
