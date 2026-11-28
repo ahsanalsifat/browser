@@ -9,28 +9,27 @@
 </head>
 <body>
   <header class="toolbar">
-    <div class="nav-controls">
+    <div class="nav-capsule">
       <button id="btn-back" title="Back">&#8592;</button>
       <button id="btn-forward" title="Forward">&#8594;</button>
       <button id="btn-reload" title="Reload">&#8635;</button>
-      <button id="btn-home" title="Home">&#8962;</button>
     </div>
 
-    <form id="url-form" class="url-bar-wrap">
-      <input
-        id="url-input"
-        type="text"
-        placeholder="Search or enter website name"
-        autocomplete="off"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-controls="url-suggestions"
-        aria-expanded="false"
-      />
-      <div id="url-suggestions" class="url-suggestions" role="listbox" hidden></div>
-    </form>
+    <div id="compact-strip" class="compact-strip" role="tablist"></div>
 
+    <div class="action-capsule">
+      <button id="btn-home" title="Home">&#8962;</button>
+      <button id="btn-new-tab" title="New Tab">+</button>
+      <button id="btn-split" title="Toggle Split View">&#9707;</button>
+    </div>
+
+    <div id="url-suggestions" class="url-suggestions" role="listbox" hidden></div>
   </header>
+
+  <nav id="favorites-bar" class="favorites-bar" aria-label="Favorites">
+    <button id="btn-favorites-home" class="favorites-grid-btn" type="button" title="Daily Links">&#9783;</button>
+    <div id="favorites-items" class="favorites-items"></div>
+  </nav>
 
   <dialog id="add-link-dialog" class="add-link-dialog">
     <form id="quick-add-form">
@@ -43,8 +42,6 @@
       </div>
     </form>
   </dialog>
-
-  <div id="tab-bar" class="tab-bar"></div>
 
   <main id="viewport" class="viewport">
     <div id="pane-left" class="pane active-pane"></div>

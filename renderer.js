@@ -4,11 +4,13 @@ const { pathToFileURL } = require('url');
 
 const START_PAGE_URL = pathToFileURL(path.join(__dirname, 'start.html')).href;
 
-const tabBar    = document.getElementById('tab-bar');
+const compactStrip = document.getElementById('compact-strip');
+const favoritesItemsEl = document.getElementById('favorites-items');
+const btnFavoritesHome = document.getElementById('btn-favorites-home');
+const btnSplit = document.getElementById('btn-split');
+const btnNewTab = document.getElementById('btn-new-tab');
 const paneLeft  = document.getElementById('pane-left');
 const paneRight = document.getElementById('pane-right');
-const urlForm   = document.getElementById('url-form');
-const urlInput  = document.getElementById('url-input');
 const urlSuggestions = document.getElementById('url-suggestions');
 const btnBack   = document.getElementById('btn-back');
 const btnForward= document.getElementById('btn-forward');
@@ -28,12 +30,14 @@ let suggestionItems = [];
 let selectedSuggestionIndex = -1;
 let suggestionRequestId = 0;
 let suggestionTimer = null;
+let activeUrlInput = null;
 
 const HISTORY_KEY = 'cb_browser_history_v1';
-const START_PAGE_LINKS = [
-  { title: 'Google', url: 'https://www.google.com' },
-  { title: 'YouTube', url: 'https://www.youtube.com' },
-  { title: 'GitHub', url: 'https://github.com' }
+const DAILY_LINKS_KEY = 'cb_daily_links_v2';
+const DEFAULT_LINKS = [
+  { name: 'Google', url: 'https://www.google.com' },
+  { name: 'YouTube', url: 'https://www.youtube.com' },
+  { name: 'GitHub', url: 'https://github.com' }
 ];
 
 /* ── helpers ─────────────────────────────────────────── */
@@ -47,6 +51,24 @@ function normalizeUrl(raw) {
 
 function displayUrl(url) {
   return url.startsWith('file://') ? '' : url;
+}
+
+function displayHostOrTitle(tab) {
+  if (!tab.url || tab.url.startsWith('file://')) return '';
+  try {
+    return new URL(tab.url).hostname.replace(/^www\./, '');
+  } catch {
+    return tab.url;
+  }
+}
+
+function readDailyLinks() {
+  try {
+    const v = localStorage.getItem(DAILY_LINKS_KEY);
+    return v ? JSON.parse(v) : DEFAULT_LINKS;
+  } catch {
+    return DEFAULT_LINKS;
+  }
 }
 
 function readHistory() {
@@ -67,7 +89,8 @@ function saveVisitedPage(tab) {
 function makeSuggestions(value) {
   const query = value.trim().toLowerCase();
   if (!query) return [];
-  const sites = [...START_PAGE_LINKS, ...readHistory()];
+  const dailySites = readDailyLinks().map(item => ({ title: item.name, url: item.url }));
+  const sites = [...dailySites, ...readHistory()];
   const seen = new Set();
   const matches = [];
 
@@ -103,8 +126,15 @@ function makeSuggestions(value) {
 
 function hideSuggestions() {
   urlSuggestions.hidden = true;
-  urlInput.setAttribute('aria-expanded', 'false');
+  if (activeUrlInput) activeUrlInput.setAttribute('aria-expanded', 'false');
   selectedSuggestionIndex = -1;
+}
+
+function positionSuggestions() {
+  if (!activeUrlInput) return;
+  const rect = activeUrlInput.closest('.compact-tab.active')?.getBoundingClientRect() || activeUrlInput.getBoundingClientRect();
+  urlSuggestions.style.left = Math.max(12, rect.left) + 'px';
+  urlSuggestions.style.width = Math.max(320, Math.min(540, rect.width + 80)) + 'px';
 }
 
 function renderSuggestionOptions(items) {
@@ -138,23 +168,25 @@ function renderSuggestionOptions(items) {
     urlSuggestions.appendChild(option);
   });
 
+  positionSuggestions();
   urlSuggestions.hidden = false;
-  urlInput.setAttribute('aria-expanded', 'true');
+  if (activeUrlInput) activeUrlInput.setAttribute('aria-expanded', 'true');
 }
 
 function renderSuggestions(fetchOnline = true) {
-  const query = urlInput.value.trim();
+  if (!activeUrlInput) return;
+  const query = activeUrlInput.value.trim();
   const requestId = ++suggestionRequestId;
   clearTimeout(suggestionTimer);
   renderSuggestionOptions(makeSuggestions(query));
 
   const looksLikeAddress = /^https?:\/\//i.test(query) || /^[^\s@]+\.[^\s@]+$/.test(query);
-  if (!fetchOnline || query.length < 2 || looksLikeAddress || query.includes('@') || document.activeElement !== urlInput) return;
+  if (!fetchOnline || query.length < 2 || looksLikeAddress || query.includes('@') || document.activeElement !== activeUrlInput) return;
 
   suggestionTimer = setTimeout(async () => {
     try {
       const predictions = await ipcRenderer.invoke('search-suggestions', query);
-      if (requestId !== suggestionRequestId || urlInput.value.trim() !== query || urlSuggestions.hidden) return;
+      if (!activeUrlInput || requestId !== suggestionRequestId || activeUrlInput.value.trim() !== query || urlSuggestions.hidden) return;
       const local = makeSuggestions(query);
       const sites = local.filter(item => item.type === 'website');
       const exactSearch = local.find(item => item.type === 'search');
@@ -182,8 +214,8 @@ function renderSuggestions(fetchOnline = true) {
 function chooseSuggestion(index) {
   const item = suggestionItems[index];
   if (!item) return;
-  urlInput.value = item.url;
-  const tab = tabs.find(item => item.id === activeTabId);
+  if (activeUrlInput) activeUrlInput.value = item.url;
+  const tab = tabs.find(t => t.id === activeTabId);
   if (tab) tab.webview.loadURL(item.url);
   hideSuggestions();
 }
@@ -198,6 +230,64 @@ function highlightSuggestion(index) {
     if (selected) option.scrollIntoView({ block: 'nearest' });
   });
 }
+
+/* ── favorites bar (synced with Daily Links) ───────────── */
+function renderFavoritesBar() {
+  if (!favoritesItemsEl) return;
+  favoritesItemsEl.replaceChildren();
+  const links = readDailyLinks();
+
+  links.forEach(link => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'favorite-item';
+    btn.title = link.url;
+
+    const cleanHost = (() => {
+      try { return new URL(link.url).hostname.replace(/^www\./, ''); } catch { return ''; }
+    })();
+
+    const icon = document.createElement('img');
+    icon.className = 'favorite-favicon';
+    icon.alt = '';
+    icon.referrerPolicy = 'no-referrer';
+    const sources = cleanHost
+      ? [
+          `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanHost)}&sz=64`,
+          `https://icons.duckduckgo.com/ip3/${encodeURIComponent(cleanHost)}.ico`
+        ]
+      : [];
+    let srcIdx = 0;
+    if (sources.length) {
+      icon.src = sources[0];
+      icon.addEventListener('error', () => {
+        srcIdx += 1;
+        if (srcIdx < sources.length) {
+          icon.src = sources[srcIdx];
+        } else {
+          icon.hidden = true;
+        }
+      });
+    } else {
+      icon.hidden = true;
+    }
+
+    const label = document.createElement('span');
+    label.className = 'favorite-label';
+    label.textContent = link.name;
+
+    btn.append(icon, label);
+    btn.addEventListener('click', () => {
+      const tab = tabs.find(t => t.id === activeTabId);
+      if (tab) tab.webview.loadURL(link.url);
+    });
+    favoritesItemsEl.appendChild(btn);
+  });
+}
+
+window.addEventListener('storage', (event) => {
+  if (event.key === DAILY_LINKS_KEY) renderFavoritesBar();
+});
 
 /* ── tab creation ─────────────────────────────────────── */
 function createTab(url = START_PAGE_URL, pane = activePane) {
@@ -234,13 +324,12 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     tab.favicon = null;
     renderTabs();
     animateHistoryNavigation(tab);
-    if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
   });
 
   webview.addEventListener('did-navigate-in-page', (e) => {
     tab.url = e.url;
     animateHistoryNavigation(tab);
-    if (tab.id === activeTabId) urlInput.value = displayUrl(e.url);
+    if (tab.id === activeTabId) renderTabs();
   });
 
   tabs.push(tab);
@@ -261,7 +350,6 @@ function activateTab(id) {
       t.webview.classList.toggle('active', t.id === id);
   });
 
-  urlInput.value = displayUrl(tab.url);
   renderTabs();
 }
 
@@ -330,9 +418,7 @@ function showTabMenu(event, tab, startRename) {
   }
 
   function onMenuKeyDown(keyEvent) {
-    if (keyEvent.key === 'Escape') {
-      closeMenu();
-    }
+    if (keyEvent.key === 'Escape') closeMenu();
   }
 
   const paneTabs = tabs.filter(item => item.pane === tab.pane);
@@ -376,18 +462,16 @@ function showTabMenu(event, tab, startRename) {
   menu.querySelector('button:not(:disabled)')?.focus();
 }
 
-/* ── render tab bar ──────────────────────────────────── */
+/* ── render Safari-style compact tab strip ──────────────── */
 function renderTabs() {
-  tabBar.innerHTML = '';
+  compactStrip.innerHTML = '';
+  activeUrlInput = null;
 
   tabs.forEach(tab => {
+    const isActive = tab.id === activeTabId;
     const el = document.createElement('div');
-    el.className = `tab ${tab.id === activeTabId ? 'active' : ''}`;
+    el.className = `compact-tab ${isActive ? 'active' : ''}`;
     el.title = 'Right-click for tab options; double-click to rename';
-
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'tab-title';
-    titleSpan.textContent = tab.customTitle || tab.title;
 
     const leadingControl = document.createElement('span');
     leadingControl.className = 'tab-leading-control';
@@ -400,31 +484,8 @@ function renderTabs() {
 
     const fallbackIcon = document.createElement('span');
     fallbackIcon.className = 'tab-favicon-fallback';
-    fallbackIcon.textContent = '🌐';
+    fallbackIcon.textContent = isActive ? '🔍' : '🌐';
     fallbackIcon.hidden = Boolean(tab.favicon);
-
-    function startRename() {
-      const inp = document.createElement('input');
-      inp.className = 'tab-rename-input';
-      inp.value = tab.customTitle || tab.title;
-      function commit() {
-        tab.customTitle = inp.value.trim() || null;
-        renderTabs();
-      }
-      inp.addEventListener('blur', commit);
-      inp.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter')  commit();
-        if (ev.key === 'Escape') renderTabs();
-      });
-      el.replaceChild(inp, titleSpan);
-      inp.focus(); inp.select();
-    }
-
-    titleSpan.addEventListener('dblclick', e => { e.stopPropagation(); startRename(); });
-    el.addEventListener('contextmenu', e => {
-      e.preventDefault();
-      showTabMenu(e, tab, startRename);
-    });
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-close';
@@ -439,57 +500,118 @@ function renderTabs() {
       fallbackIcon.hidden = false;
     }, { once: true });
 
-    leadingControl.appendChild(favicon);
-    leadingControl.appendChild(fallbackIcon);
-    leadingControl.appendChild(closeBtn);
+    leadingControl.append(favicon, fallbackIcon, closeBtn);
     el.appendChild(leadingControl);
-    el.appendChild(titleSpan);
-    el.addEventListener('click', () => activateTab(tab.id));
-    tabBar.appendChild(el);
-  });
 
-  const btn = document.createElement('button');
-  btn.className = 'tab-new-btn';
-  btn.textContent = '+';
-  btn.title = 'New Tab';
-  btn.addEventListener('click', () => createTab());
-  tabBar.appendChild(btn);
+    if (isActive) {
+      const form = document.createElement('form');
+      form.className = 'compact-url-form';
+
+      const inp = document.createElement('input');
+      inp.id = 'url-input';
+      inp.type = 'text';
+      inp.autocomplete = 'off';
+      inp.placeholder = 'Search or enter website name';
+      inp.value = displayHostOrTitle(tab);
+      inp.setAttribute('role', 'combobox');
+      inp.setAttribute('aria-autocomplete', 'list');
+      inp.setAttribute('aria-controls', 'url-suggestions');
+      inp.setAttribute('aria-expanded', 'false');
+
+      inp.addEventListener('focus', () => {
+        inp.value = displayUrl(tab.url);
+        inp.select();
+        el.classList.add('editing');
+        renderSuggestions(false);
+      });
+
+      inp.addEventListener('click', () => {
+        if (inp.value && inp.selectionStart === inp.selectionEnd) inp.select();
+      });
+
+      inp.addEventListener('input', () => renderSuggestions(true));
+
+      inp.addEventListener('blur', () => {
+        setTimeout(() => {
+          hideSuggestions();
+          el.classList.remove('editing');
+          inp.value = displayHostOrTitle(tab);
+        }, 120);
+      });
+
+      inp.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' && !urlSuggestions.hidden) {
+          event.preventDefault();
+          highlightSuggestion(selectedSuggestionIndex + 1);
+        } else if (event.key === 'ArrowUp' && !urlSuggestions.hidden) {
+          event.preventDefault();
+          highlightSuggestion(selectedSuggestionIndex < 0 ? suggestionItems.length - 1 : selectedSuggestionIndex - 1);
+        } else if (event.key === 'Escape') {
+          hideSuggestions();
+          inp.blur();
+        }
+      });
+
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        if (selectedSuggestionIndex >= 0) {
+          chooseSuggestion(selectedSuggestionIndex);
+        } else {
+          hideSuggestions();
+          tab.webview.loadURL(normalizeUrl(inp.value));
+          inp.blur();
+        }
+      });
+
+      form.appendChild(inp);
+      el.appendChild(form);
+      activeUrlInput = inp;
+    } else {
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'tab-title';
+      titleSpan.textContent = tab.customTitle || tab.title;
+
+      function startRename() {
+        const inp = document.createElement('input');
+        inp.className = 'tab-rename-input';
+        inp.value = tab.customTitle || tab.title;
+        function commit() {
+          tab.customTitle = inp.value.trim() || null;
+          renderTabs();
+        }
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', ev => {
+          if (ev.key === 'Enter') commit();
+          if (ev.key === 'Escape') renderTabs();
+        });
+        el.replaceChild(inp, titleSpan);
+        inp.focus();
+        inp.select();
+      }
+
+      titleSpan.addEventListener('dblclick', e => { e.stopPropagation(); startRename(); });
+      el.appendChild(titleSpan);
+      el.addEventListener('click', () => activateTab(tab.id));
+    }
+
+    el.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showTabMenu(e, tab, () => {
+        if (isActive) {
+          const nextTitle = window.prompt('Rename tab', tab.customTitle || tab.title);
+          if (nextTitle !== null) {
+            tab.customTitle = nextTitle.trim() || null;
+            renderTabs();
+          }
+        }
+      });
+    });
+
+    compactStrip.appendChild(el);
+  });
 }
 
-/* ── URL bar ─────────────────────────────────────────── */
-urlForm.addEventListener('submit', e => {
-  e.preventDefault();
-  const tab = tabs.find(t => t.id === activeTabId);
-  if (selectedSuggestionIndex >= 0) {
-    chooseSuggestion(selectedSuggestionIndex);
-  } else if (tab) {
-    hideSuggestions();
-    tab.webview.loadURL(normalizeUrl(urlInput.value));
-  }
-});
-
-urlInput.addEventListener('input', () => renderSuggestions(true));
-urlInput.addEventListener('focus', () => {
-  urlInput.select();
-  renderSuggestions(false);
-});
-urlInput.addEventListener('click', () => {
-  if (urlInput.value && urlInput.selectionStart === urlInput.selectionEnd) urlInput.select();
-});
-urlInput.addEventListener('blur', () => setTimeout(hideSuggestions, 120));
-urlInput.addEventListener('keydown', event => {
-  if (event.key === 'ArrowDown' && !urlSuggestions.hidden) {
-    event.preventDefault();
-    highlightSuggestion(selectedSuggestionIndex + 1);
-  } else if (event.key === 'ArrowUp' && !urlSuggestions.hidden) {
-    event.preventDefault();
-    highlightSuggestion(selectedSuggestionIndex < 0 ? suggestionItems.length - 1 : selectedSuggestionIndex - 1);
-  } else if (event.key === 'Escape') {
-    hideSuggestions();
-  }
-});
-
-/* ── nav buttons ──────────────────────────────────────── */
+/* ── nav & utility buttons ──────────────────────────────── */
 function navigateHistory(tab, direction) {
   if (!tab) return;
   const canNavigate = direction === 'back' ? tab.webview.canGoBack() : tab.webview.canGoForward();
@@ -519,10 +641,13 @@ function goForward() {
   navigateHistory(tabs.find(tab => tab.id === activeTabId), 'forward');
 }
 
-btnBack.addEventListener   ('click', goBack);
+btnBack.addEventListener('click', goBack);
 btnForward.addEventListener('click', goForward);
-btnReload.addEventListener ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.reload(); });
-btnHome.addEventListener   ('click', () => { const t=tabs.find(t=>t.id===activeTabId); if(t) t.webview.loadURL(START_PAGE_URL); });
+btnReload.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.reload(); });
+btnHome.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
+btnFavoritesHome?.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
+btnNewTab?.addEventListener('click', () => createTab(START_PAGE_URL, activePane));
+btnSplit?.addEventListener('click', () => setSplitMode(!splitMode));
 
 function showAddLinkDialog() {
   if (!addLinkDialog.open) addLinkDialog.showModal();
@@ -551,6 +676,7 @@ quickAddForm.addEventListener('submit', async event => {
       for (const extraTab of homeTabs.slice(1)) {
         extraTab.webview.executeJavaScript('window.render && window.render()').catch(() => {});
       }
+      renderFavoritesBar();
     } catch {
       openStartPageWithLink(link);
     }
@@ -570,7 +696,7 @@ function openStartPageWithLink(link) {
 
 /* ── Swipe from toolbar area ─────────────────────────── */
 ipcRenderer.on('trackpad-swipe', (_e, dir) => {
-  if (dir === 'left')  goBack();
+  if (dir === 'left') goBack();
   if (dir === 'right') goForward();
 });
 
@@ -598,6 +724,7 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 function setSplitMode(enabled, createDefaultTab = true) {
   splitMode = enabled;
   paneRight.classList.toggle('hidden', !splitMode);
+  btnSplit?.classList.toggle('active', splitMode);
   if (splitMode && createDefaultTab && !tabs.some(t => t.pane === 'right')) {
     createTab(START_PAGE_URL, 'right');
   } else if (!splitMode) {
@@ -608,4 +735,5 @@ function setSplitMode(enabled, createDefaultTab = true) {
 }
 
 /* ── boot ────────────────────────────────────────────── */
+renderFavoritesBar();
 createTab(START_PAGE_URL, 'left');

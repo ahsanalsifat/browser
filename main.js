@@ -6,8 +6,8 @@ const https = require('https');
 ipcMain.handle('search-suggestions', (_event, rawQuery) => {
   const query = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 160) : '';
   if (!query) return [];
-
   const requestUrl = `https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(query)}`;
+
   return new Promise(resolve => {
     let finished = false;
     const finish = suggestions => {
@@ -24,7 +24,6 @@ ipcMain.handle('search-suggestions', (_event, rawQuery) => {
         finish([]);
         return;
       }
-
       let body = '';
       response.setEncoding('utf8');
       response.on('data', chunk => {
@@ -64,8 +63,7 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, 'index.html'));
 
-  // Forward start-page link clicks to the renderer
-  ipcMain.on('start-page-navigate', (event, url) => {
+  ipcMain.on('start-page-navigate', (_event, url) => {
     win.webContents.send('start-page-navigate', url);
   });
 
@@ -77,7 +75,6 @@ function createWindow() {
     win.webContents.send('webview-history-swipe', tabId, direction);
   });
 
-  // Forward macOS trackpad swipes
   win.on('swipe', (_event, direction) => {
     if (direction === 'left' || direction === 'right') {
       win.webContents.send('trackpad-swipe', direction);
@@ -88,7 +85,6 @@ function createWindow() {
 app.whenReady().then(() => {
   createWindow();
   if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify();
-
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

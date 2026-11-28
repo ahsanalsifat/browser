@@ -328,6 +328,70 @@
       if (event.key === KEY) render();
     });
 
+    function iconCandidatesFor(url) {
+      let host = '';
+      try { host = new URL(url).hostname; } catch { return []; }
+      if (!host) return [];
+      const cleanHost = host.replace(/^www\./, '');
+      return [
+        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanHost)}&sz=128`,
+        `https://icons.duckduckgo.com/ip3/${encodeURIComponent(cleanHost)}.ico`,
+        `https://${cleanHost}/apple-touch-icon.png`,
+        `https://${host}/favicon.ico`
+      ];
+    }
+
+    function applySiteIcon(iconEl, link) {
+      const brand = knownBrandFor(link.url);
+      if (brand) {
+        const img = document.createElement('img');
+        img.src = brand === 'google' ? 'assets/google.svg' : 'assets/youtube.svg';
+        img.alt = `${brand === 'google' ? 'Google' : 'YouTube'} logo`;
+        iconEl.style.background = '#ffffff';
+        img.onerror = () => {
+          img.remove();
+          iconEl.style.background = colorFor(link.name);
+          iconEl.textContent = (link.name[0] || '?').toUpperCase();
+        };
+        iconEl.appendChild(img);
+        return;
+      }
+
+      const candidates = iconCandidatesFor(link.url);
+      if (!candidates.length) {
+        iconEl.style.background = colorFor(link.name);
+        iconEl.textContent = (link.name[0] || '?').toUpperCase();
+        return;
+      }
+
+      iconEl.style.background = '#ffffff';
+      const img = document.createElement('img');
+      img.alt = link.name;
+      img.referrerPolicy = 'no-referrer';
+      let index = 0;
+
+      const tryNext = () => {
+        index += 1;
+        if (index < candidates.length) {
+          img.src = candidates[index];
+        } else {
+          img.remove();
+          iconEl.style.background = colorFor(link.name);
+          iconEl.textContent = (link.name[0] || '?').toUpperCase();
+        }
+      };
+
+      img.onload = () => {
+        // Skip generic 16x16 placeholder globes when another source might have a real icon
+        if (index === 0 && img.naturalWidth > 0 && img.naturalWidth <= 16) {
+          tryNext();
+        }
+      };
+      img.onerror = tryNext;
+      img.src = candidates[0];
+      iconEl.appendChild(img);
+    }
+
     function render() {
       const links = load();
       const grid = document.getElementById('grid');
@@ -340,38 +404,7 @@
 
         const icon = document.createElement('div');
         icon.className = 'card-icon';
-
-        const domain = (() => {
-          try { return new URL(link.url).hostname; } catch { return ''; }
-        })();
-
-        const brand = knownBrandFor(link.url);
-        if (brand) {
-          const img = document.createElement('img');
-          img.src = brand === 'google' ? 'assets/google.svg' : 'assets/youtube.svg';
-          img.alt = `${brand === 'google' ? 'Google' : 'YouTube'} logo`;
-          icon.style.background = '#fff';
-          icon.style.boxShadow = 'none';
-          img.onerror = () => {
-            img.remove();
-            icon.style.background = colorFor(link.name);
-            icon.textContent = link.name[0].toUpperCase();
-          };
-          icon.appendChild(img);
-        } else if (domain) {
-          const img = document.createElement('img');
-          img.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
-          img.alt = link.name;
-          img.onerror = () => {
-            img.remove();
-            icon.style.background = colorFor(link.name);
-            icon.textContent = link.name[0].toUpperCase();
-          };
-          icon.appendChild(img);
-        } else {
-          icon.style.background = colorFor(link.name);
-          icon.textContent = link.name[0].toUpperCase();
-        }
+        applySiteIcon(icon, link);
 
         const title = document.createElement('div');
         title.className = 'card-title';
