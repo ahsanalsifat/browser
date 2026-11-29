@@ -114,6 +114,7 @@ app.on('before-quit', () => {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
+  try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
   contents.on('context-menu', (_e, params) => {
     const template = [];
     if (params.selectionText && params.selectionText.trim()) {

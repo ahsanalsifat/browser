@@ -369,7 +369,16 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         if (window.__cbSwipeInstalled) return;
         window.__cbSwipeInstalled = true;
         let last = 0;
+        let lastPinch = 0;
         window.addEventListener('wheel', (e) => {
+          if (e.ctrlKey && Math.abs(e.deltaY) > 1) {
+            const now = Date.now();
+            if (now - lastPinch > 80) {
+              lastPinch = now;
+              console.info('__CB_PINCH_ZOOM__:' + (e.deltaY < 0 ? 'in' : 'out'));
+            }
+            return;
+          }
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
           if (ay >= ax || ax <= 50 || ax <= ay * 2) return;
           const now = Date.now();
@@ -397,6 +406,8 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         localStorage.setItem(DAILY_LINKS_KEY, json);
         renderFavoritesBar();
       } catch {}
+    } else if (e.message === '__CB_PINCH_ZOOM__:in' || e.message === '__CB_PINCH_ZOOM__:out') {
+      setTabZoom(tab, tab.zoomFactor + (e.message.endsWith(':in') ? 0.1 : -0.1));
     } else if (e.message === '__CB_SWIPE__:back' || e.message === '__CB_SWIPE__:forward') {
       const now = Date.now();
       if (tab.swipeDisabled || now - lastSwipe < 600) return;
