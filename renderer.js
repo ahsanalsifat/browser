@@ -447,9 +447,16 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   });
 
   webview.addEventListener('did-navigate-in-page', (e) => {
+    const prevHost = displayHostOrTitle(tab);
     tab.url = e.url;
     animateHistoryNavigation(tab);
-    if (tab.id === activeTabId && document.activeElement !== activeUrlInput) renderTabs();
+    if (tab.id === activeTabId && document.activeElement !== activeUrlInput) {
+      if (displayHostOrTitle(tab) !== prevHost) {
+        renderTabs();
+      } else {
+        activeUrlInput && (activeUrlInput.value = displayHostOrTitle(tab));
+      }
+    }
   });
 
   webview.addEventListener('did-fail-load', (e) => {

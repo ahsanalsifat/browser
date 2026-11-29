@@ -4,7 +4,8 @@ const path = require('path');
 const https = require('https');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
-app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('renderer-process-limit', '16');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 
@@ -160,16 +161,19 @@ app.whenReady().then(() => {
   app.userAgentFallback = cleanUa;
   const browserSession = session.fromPartition('persist:browser');
   browserSession.setUserAgent(cleanUa);
-  browserSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    const headers = { ...details.requestHeaders };
-    if (headers['sec-ch-ua']) {
-      headers['sec-ch-ua'] = headers['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
+  browserSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*'] },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (headers['sec-ch-ua']) {
+        headers['sec-ch-ua'] = headers['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
+      }
+      if (headers['Sec-CH-UA']) {
+        headers['Sec-CH-UA'] = headers['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
+      }
+      callback({ requestHeaders: headers });
     }
-    if (headers['Sec-CH-UA']) {
-      headers['Sec-CH-UA'] = headers['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
-    }
-    callback({ requestHeaders: headers });
-  });
+  );
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   createWindow();
   powerMonitor.on('resume', () => {
