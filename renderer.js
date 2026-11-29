@@ -603,6 +603,14 @@ function showTabMenu(event, tab, startRename) {
       icon: tab.favicon || ''
     });
   }, !isWebPage);
+  addItem('Save page as Word (.doc)', async () => {
+    try {
+      const data = await tab.webview.executeJavaScript(
+        "({ title: document.title || '', url: location.href || '', text: (document.body && document.body.innerText) || document.documentElement.innerText || '' })"
+      );
+      await ipcRenderer.invoke('save-word-doc', data);
+    } catch {}
+  }, !isWebPage);
   addItem(tab.swipeDisabled ? 'Enable swipe for this tab' : 'Disable swipe for this tab', () => {
     tab.swipeDisabled = !tab.swipeDisabled;
   });

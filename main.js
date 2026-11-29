@@ -1,6 +1,7 @@
-const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard, powerMonitor, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
+const fs = require('fs');
 const https = require('https');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -113,6 +114,66 @@ app.on('before-quit', () => {
   }
 });
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildWordHtml(title, url, text) {
+  const paragraphs = String(text || '')
+    .split(/\r?\n+/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => `<p class="line">${escapeHtml(line)}</p>`)
+    .join('\n');
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(title || 'Webpage')}</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #111111; margin: 24pt; }
+  h1 { font-size: 16pt; margin: 0 0 4pt 0; }
+  p.url { color: #555555; font-size: 9.5pt; margin: 0 0 14pt 0; word-break: break-all; }
+  p.line { margin: 0 0 8pt 0; }
+</style>
+</head>
+<body>
+<h1>${escapeHtml(title || 'Webpage')}</h1>
+${url ? `<p class="url">${escapeHtml(url)}</p>` : ''}
+${paragraphs || '<p class="line">(No visible text found on this page.)</p>'}
+</body>
+</html>`;
+}
+
+async function saveWordDocDialog(win, payload) {
+  const safeName = String(payload?.title || 'webpage')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80) || 'webpage';
+  const defaultPath = path.join(app.getPath('documents'), `${safeName}.doc`);
+  const result = await dialog.showSaveDialog(win || undefined, {
+    title: 'Save Page as Word Document',
+    defaultPath,
+    filters: [{ name: 'Word Document', extensions: ['doc'] }]
+  });
+  if (result.canceled || !result.filePath) return { saved: false };
+  const filePath = result.filePath.toLowerCase().endsWith('.doc') ? result.filePath : `${result.filePath}.doc`;
+  const html = buildWordHtml(payload?.title, payload?.url, payload?.text);
+  fs.writeFileSync(filePath, '\ufeff' + html, 'utf8');
+  shell.showItemInFolder(filePath);
+  return { saved: true, filePath };
+}
+
+ipcMain.handle('save-word-doc', async (event, payload) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getAllWindows()[0];
+  return saveWordDocDialog(win, payload);
+});
+
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
   try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
@@ -146,6 +207,17 @@ app.on('web-contents-created', (_event, contents) => {
       if (contents.canGoBack()) template.push({ label: 'Back', click: () => contents.goBack() });
       if (contents.canGoForward()) template.push({ label: 'Forward', click: () => contents.goForward() });
       template.push({ label: 'Reload', click: () => contents.reload() });
+      template.push({ type: 'separator' });
+      template.push({
+        label: 'Save Page as Word (.doc)',
+        click: async () => {
+          try {
+            const data = await contents.executeJavaScript("({ title: document.title || '', url: location.href || '', text: (document.body && document.body.innerText) || document.documentElement.innerText || '' })");
+            const hostWin = BrowserWindow.fromWebContents(contents) || BrowserWindow.getAllWindows()[0];
+            await saveWordDocDialog(hostWin, data);
+          } catch {}
+        }
+      });
       template.push({ type: 'separator' });
       template.push({ label: 'Select All', role: 'selectAll' });
     }

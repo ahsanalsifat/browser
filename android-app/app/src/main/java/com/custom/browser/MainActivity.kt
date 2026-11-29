@@ -2,11 +2,15 @@ package com.custom.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
@@ -99,6 +105,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.compose.ui.Alignment
@@ -629,6 +639,20 @@ fun CustomBrowserApp() {
                             onClick = {
                                 showHeaderMenu = false
                                 keepAwake = !keepAwake
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Save Page as Word (.doc)") },
+                            enabled = activeTab.url != HOME_URL,
+                            onClick = {
+                                showHeaderMenu = false
+                                savePageAsWordDoc(
+                                    context = context,
+                                    webView = webViews[activeTab.id],
+                                    fallbackTitle = activeTab.customTitle ?: activeTab.title,
+                                    fallbackUrl = activeTab.url
+                                )
                             }
                         )
                     }
@@ -1326,6 +1350,96 @@ private fun LinkFaviconBox(name: String, url: String) {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+        }
+    }
+}
+
+private fun escapeWordHtml(value: String): String {
+    return value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+}
+
+private fun buildWordDocHtml(title: String, url: String, text: String): String {
+    val paragraphs = text
+        .split(Regex("\\r?\\n+"))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n") { line -> "<p class=\"line\">${escapeWordHtml(line)}</p>" }
+        .ifEmpty { "<p class=\"line\">(No visible text found on this page.)</p>" }
+    return """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${escapeWordHtml(title)}</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #111111; margin: 24pt; }
+  h1 { font-size: 16pt; margin: 0 0 4pt 0; }
+  p.url { color: #555555; font-size: 9.5pt; margin: 0 0 14pt 0; word-break: break-all; }
+  p.line { margin: 0 0 8pt 0; }
+</style>
+</head>
+<body>
+<h1>${escapeWordHtml(title)}</h1>
+${if (url.isNotBlank()) "<p class=\"url\">${escapeWordHtml(url)}</p>" else ""}
+$paragraphs
+</body>
+</html>"""
+}
+
+private fun savePageAsWordDoc(
+    context: Context,
+    webView: WebView?,
+    fallbackTitle: String,
+    fallbackUrl: String
+) {
+    if (webView == null) {
+        Toast.makeText(context, "Open a webpage first", Toast.LENGTH_SHORT).show()
+        return
+    }
+    webView.evaluateJavascript(
+        "(function(){ return JSON.stringify({ title: document.title || '', url: location.href || '', text: (document.body && document.body.innerText) || document.documentElement.innerText || '' }); })()"
+    ) { raw ->
+        try {
+            val jsonStr = JSONTokener(raw ?: "null").nextValue() as? String ?: "{}"
+            val obj = JSONObject(jsonStr)
+            val title = obj.optString("title").ifBlank { fallbackTitle.ifBlank { "Webpage" } }
+            val url = obj.optString("url").ifBlank { fallbackUrl }
+            val text = obj.optString("text")
+            val safeName = title
+                .replace(Regex("[\\\\/:*?\"<>|]+"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(80)
+                .ifBlank { "webpage" }
+            val fileName = "$safeName.doc"
+            val content = ("\uFEFF" + buildWordDocHtml(title, url, text)).toByteArray(Charsets.UTF_8)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/msword")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(content) }
+                    Toast.makeText(context, "Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(context, "Could not save document", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { it.write(content) }
+                Toast.makeText(context, "Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not save document", Toast.LENGTH_SHORT).show()
         }
     }
 }
