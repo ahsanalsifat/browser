@@ -597,7 +597,8 @@ function showTabMenu(event, tab, startRename) {
   addItem('Add to home screen', () => {
     addLinkToHomeScreen({
       name: (tab.customTitle || tab.title || displayHostOrTitle(tab) || 'Saved Link').trim(),
-      url: tab.url
+      url: tab.url,
+      icon: tab.favicon || ''
     });
   }, !isWebPage);
   addItem(tab.swipeDisabled ? 'Enable swipe for this tab' : 'Disable swipe for this tab', () => {
@@ -1049,6 +1050,7 @@ function openStartPageWithLink(link) {
   const addUrl = new URL(START_PAGE_URL);
   addUrl.searchParams.set('addName', link.name);
   addUrl.searchParams.set('addUrl', link.url);
+  if (link.icon) addUrl.searchParams.set('addIcon', link.icon);
   createTab(addUrl.href, activePane);
 }
 

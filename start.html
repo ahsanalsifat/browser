@@ -264,9 +264,10 @@
     function addLink(link) {
       const name = (link?.name || '').trim();
       const url = normalizeUrl(link?.url || '');
+      const icon = typeof link?.icon === 'string' ? link.icon.trim() : '';
       if (!name || !url) return;
       const links = load();
-      links.push({ name, url });
+      links.push(icon ? { name, url, icon } : { name, url });
       save(links);
       render();
     }
@@ -355,7 +356,7 @@
         return;
       }
 
-      const candidates = iconCandidatesFor(link.url);
+      const candidates = [...(link.icon ? [link.icon] : []), ...iconCandidatesFor(link.url)];
       if (!candidates.length) {
         iconEl.style.background = colorFor(link.name);
         iconEl.textContent = (link.name[0] || '?').toUpperCase();
@@ -429,8 +430,9 @@
     const query = new URLSearchParams(window.location.search);
     const quickName = query.get('addName');
     const quickUrl = query.get('addUrl');
+    const quickIcon = query.get('addIcon') || '';
     if (quickName && quickUrl) {
-      addLink({ name: quickName, url: quickUrl });
+      addLink({ name: quickName, url: quickUrl, icon: quickIcon });
       history.replaceState(null, '', window.location.pathname);
     }
 
