@@ -965,9 +965,10 @@ private fun createConfiguredWebView(
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
+        val webView = this
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(this@apply, true)
+            setAcceptThirdPartyCookies(webView, true)
         }
 
         webViewClient = object : WebViewClient() {
