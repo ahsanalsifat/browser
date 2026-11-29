@@ -27,6 +27,7 @@ const btnNote = document.getElementById('btn-note');
 const floatingNote = document.getElementById('floating-note');
 const floatingNoteHeader = document.getElementById('floating-note-header');
 const floatingNoteText = document.getElementById('floating-note-text');
+const btnClearNote = document.getElementById('btn-clear-note');
 const btnCloseNote = document.getElementById('btn-close-note');
 const btnFloatTab = document.getElementById('btn-float-tab');
 const btnAwake = document.getElementById('btn-awake');
@@ -867,6 +868,12 @@ function toggleFloatingNote(forceOpen) {
 }
 
 btnNote?.addEventListener('click', () => toggleFloatingNote());
+btnClearNote?.addEventListener('click', () => {
+  if (!floatingNoteText) return;
+  floatingNoteText.value = '';
+  try { localStorage.setItem(FLOATING_NOTE_KEY, ''); } catch {}
+  floatingNoteText.focus();
+});
 btnCloseNote?.addEventListener('click', () => toggleFloatingNote(false));
 
 if (floatingNote && floatingNoteHeader) {

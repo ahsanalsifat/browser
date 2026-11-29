@@ -784,11 +784,23 @@ fun CustomBrowserApp() {
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
-                        IconButton(
-                            onClick = { showFloatingNote = false },
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close note", modifier = Modifier.size(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    floatingNoteText = ""
+                                    notePrefs.edit().putString("note_text", "").apply()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text("Clear", fontSize = 11.5.sp)
+                            }
+                            IconButton(
+                                onClick = { showFloatingNote = false },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close note", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
