@@ -367,22 +367,17 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         window.__cbSwipeInstalled = true;
         let last = 0;
         let lastPull = 0;
-        let atTopSince = window.scrollY <= 0 ? Date.now() : 0;
-        window.addEventListener('scroll', () => {
-          if (window.scrollY > 0) {
-            atTopSince = 0;
-          } else if (!atTopSince) {
-            atTopSince = Date.now();
-          }
-        }, { passive: true });
+        let lastNonTopAt = window.scrollY > 0 ? Date.now() : 0;
         window.addEventListener('wheel', (e) => {
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-          // Fast-path exit for normal vertical scrolling so we never force style/layout recalcs
           if (ay >= ax) {
             if (e.deltaY >= -90 || ay <= ax * 2) return;
             const now = Date.now();
-            if (now - lastPull <= 1500 || window.scrollY > 0) return;
-            if (!atTopSince || now - atTopSince < 450) return;
+            if (window.scrollY > 0) {
+              lastNonTopAt = now;
+              return;
+            }
+            if (now - lastPull <= 1500 || now - lastNonTopAt < 450) return;
             let el = e.target;
             while (el && el !== document.documentElement) {
               if (el.scrollTop > 0) return;

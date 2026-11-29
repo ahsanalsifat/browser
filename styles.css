@@ -22,10 +22,8 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(248, 249, 252, 0.88);
+  background: rgba(248, 249, 252, 0.96);
   border-bottom: 1px solid rgba(130, 140, 160, 0.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   -webkit-app-region: drag;
 }
 
@@ -479,8 +477,6 @@ webview {
 
 webview.active {
   display: flex;
-  transform: translateZ(0);
-  will-change: transform;
 }
 
 @keyframes history-back-in {

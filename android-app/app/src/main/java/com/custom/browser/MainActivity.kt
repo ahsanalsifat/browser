@@ -1114,9 +1114,9 @@ private fun createConfiguredWebView(
     onActivatePane: () -> Unit
 ): WebView {
     return WebView(context).apply {
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        setLayerType(View.LAYER_TYPE_NONE, null)
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        overScrollMode = View.OVER_SCROLL_NEVER
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
