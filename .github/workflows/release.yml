@@ -89,13 +89,36 @@ jobs:
         with:
           gradle-root-directory: android-app
 
+      - name: Ensure persistent Android signing key
+        run: |
+          if [ ! -f android-app/app/release.keystore ]; then
+            keytool -genkeypair -v -keystore android-app/app/release.keystore \
+              -alias custombrowser -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass custombrowser123 -keypass custombrowser123 \
+              -dname "CN=Custom Browser, OU=App, O=Custom, L=Dhaka, S=Dhaka, C=BD"
+            git fetch origin main
+            git checkout -B main origin/main
+            git add android-app/app/release.keystore
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Add persistent Android signing keystore [skip ci]"
+            git push origin main
+            git checkout "${{ needs.prepare.outputs.tag }}"
+            cp android-app/app/release.keystore /tmp/release.keystore || true
+          fi
+
       - name: Accept Android SDK licenses & Build APK
         working-directory: android-app
         run: |
+          if [ ! -f app/release.keystore ] && [ -f /tmp/release.keystore ]; then
+            cp /tmp/release.keystore app/release.keystore
+          fi
+          TAG="${{ needs.prepare.outputs.tag }}"
+          VER="${TAG#v}"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           curl -fsSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.10.2/bin/gradle assembleRelease --no-daemon
+          /tmp/gradle-8.10.2/bin/gradle assembleRelease --no-daemon -PversionCode="${{ github.run_number }}" -PversionName="$VER"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
