@@ -1119,6 +1119,7 @@ window.addEventListener('keydown', e => {
   ) {
     activeUrlInput.focus();
     return;
+  }
   if (
     !e.metaKey && !e.ctrlKey && !e.altKey &&
     (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') &&
