@@ -11,6 +11,7 @@
   "build": {
     "appId": "com.custom.browser",
     "productName": "Custom Browser",
+    "icon": "assets/icon.png",
     "publish": [
       {
         "provider": "github"
