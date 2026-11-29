@@ -6,6 +6,7 @@ const https = require('https');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 
 ipcMain.handle('search-suggestions', (_event, rawQuery) => {

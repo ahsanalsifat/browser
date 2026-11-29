@@ -1146,6 +1146,9 @@ private fun createConfiguredWebView(
         setLayerType(View.LAYER_TYPE_NONE, null)
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         overScrollMode = View.OVER_SCROLL_NEVER
+        isVerticalScrollBarEnabled = true
+        isScrollbarFadingEnabled = true
+        scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         isFocusable = true
         isFocusableInTouchMode = true
         settings.javaScriptEnabled = true
