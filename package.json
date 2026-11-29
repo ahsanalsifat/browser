@@ -1,6 +1,6 @@
 {
   "name": "custom-browser",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "description": "A clean, fast custom web browser with split-screen and tab renaming",
   "main": "main.js",
   "scripts": {
