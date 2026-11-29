@@ -462,7 +462,6 @@ button.active {
   position: relative;
   background: #ffffff;
   display: flex;
-  contain: layout style size;
 }
 
 .pane.hidden {
