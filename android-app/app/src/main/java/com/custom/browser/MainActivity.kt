@@ -1,6 +1,7 @@
 package com.custom.browser
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +10,7 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +81,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,6 +171,19 @@ fun CustomBrowserApp() {
     var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
     var showFloatingTab by remember { mutableStateOf(false) }
     var showHeaderMenu by remember { mutableStateOf(false) }
+    var keepAwake by remember { mutableStateOf(false) }
+
+    DisposableEffect(keepAwake) {
+        val window = (context as? Activity)?.window
+        if (keepAwake) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     var floatingTabAllTabs by remember { mutableStateOf(true) }
     var floatingTabOwnerId by remember { mutableStateOf<String?>(null) }
     var floatingTabUrl by remember { mutableStateOf("https://chatgpt.com") }
@@ -600,6 +617,14 @@ fun CustomBrowserApp() {
                                 if (nextOpen && !floatingTabAllTabs && floatingTabOwnerId == null) {
                                     floatingTabOwnerId = activeTabId
                                 }
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.WbSunny, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (keepAwake) "Awake: ON" else "Awake: OFF") },
+                            onClick = {
+                                showHeaderMenu = false
+                                keepAwake = !keepAwake
                             }
                         )
                     }

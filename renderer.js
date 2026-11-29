@@ -29,6 +29,8 @@ const floatingNoteHeader = document.getElementById('floating-note-header');
 const floatingNoteText = document.getElementById('floating-note-text');
 const btnCloseNote = document.getElementById('btn-close-note');
 const btnFloatTab = document.getElementById('btn-float-tab');
+const btnAwake = document.getElementById('btn-awake');
+let awakeEnabled = false;
 const floatingTab = document.getElementById('floating-tab');
 const floatingTabHeader = document.getElementById('floating-tab-header');
 const btnFloatScope = document.getElementById('btn-float-scope');
@@ -924,6 +926,14 @@ if (floatingNote && floatingNoteHeader) {
   });
   floatingNoteHeader.addEventListener('pointerup', () => { dragging = false; });
 }
+
+btnAwake?.addEventListener('click', async () => {
+  awakeEnabled = !awakeEnabled;
+  btnAwake.classList.toggle('active', awakeEnabled);
+  try {
+    await ipcRenderer.invoke('set-awake', awakeEnabled);
+  } catch {}
+});
 
 function syncFloatingTabVisibility() {
   if (!floatingTab) return;

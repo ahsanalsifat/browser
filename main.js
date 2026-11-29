@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, powerSaveBlocker } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const https = require('https');
@@ -88,6 +88,28 @@ function createWindow() {
     }
   });
 }
+
+let awakeBlockerId = null;
+
+ipcMain.handle('set-awake', (_event, enabled) => {
+  if (enabled) {
+    if (awakeBlockerId === null || !powerSaveBlocker.isStarted(awakeBlockerId)) {
+      awakeBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    }
+    return true;
+  }
+  if (awakeBlockerId !== null && powerSaveBlocker.isStarted(awakeBlockerId)) {
+    powerSaveBlocker.stop(awakeBlockerId);
+  }
+  awakeBlockerId = null;
+  return false;
+});
+
+app.on('before-quit', () => {
+  if (awakeBlockerId !== null && powerSaveBlocker.isStarted(awakeBlockerId)) {
+    powerSaveBlocker.stop(awakeBlockerId);
+  }
+});
 
 app.whenReady().then(() => {
   const cleanUa = app.userAgentFallback
