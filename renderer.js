@@ -452,6 +452,15 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     if (tab.id === activeTabId && document.activeElement !== activeUrlInput) renderTabs();
   });
 
+  webview.addEventListener('did-fail-load', (e) => {
+    if (!e.isMainFrame || e.errorCode === -3 || tab.frozen) return;
+    if (navigator.onLine && /^https?:\/\//i.test(tab.url)) {
+      setTimeout(() => {
+        if (!tab.frozen && tabs.includes(tab)) webview.reload();
+      }, 1500);
+    }
+  });
+
   webview.addEventListener('new-window', (e) => {
     if (e.url && /^https?:\/\//i.test(e.url) && e.disposition !== 'new-window') {
       e.preventDefault();
@@ -1170,6 +1179,20 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 ipcRenderer.on('open-url-in-tab', (_e, url) => {
   if (url && /^https?:\/\//i.test(url)) createTab(url, activePane);
 });
+
+function nudgeConnections() {
+  tabs.forEach(t => {
+    if (/^https?:\/\//i.test(t.url)) {
+      t.webview.executeJavaScript("window.dispatchEvent(new Event('online'));").catch(() => {});
+    }
+  });
+  if (floatingTabInitialized && floatingTabWebview) {
+    floatingTabWebview.executeJavaScript("window.dispatchEvent(new Event('online'));").catch(() => {});
+  }
+}
+
+ipcRenderer.on('system-resumed', nudgeConnections);
+window.addEventListener('online', nudgeConnections);
 
 /* ── Split view ──────────────────────────────────────── */
 function setSplitMode(enabled, createDefaultTab = true) {

@@ -93,7 +93,7 @@
     <form id="floating-tab-form" class="floating-tab-form">
       <input id="floating-tab-url" type="text" placeholder="Search or enter URL..." autocomplete="off" />
     </form>
-    <webview id="floating-tab-webview" class="floating-tab-webview" partition="persist:browser" allowpopups></webview>
+    <webview id="floating-tab-webview" class="floating-tab-webview" partition="persist:browser" webpreferences="backgroundThrottling=no" allowpopups></webview>
   </aside>
 
   <script src="renderer.js"></script>
