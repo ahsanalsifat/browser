@@ -367,28 +367,40 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         window.__cbSwipeInstalled = true;
         let last = 0;
         let lastPull = 0;
+        let atTopSince = window.scrollY <= 0 ? Date.now() : 0;
+        window.addEventListener('scroll', () => {
+          if (window.scrollY > 0) {
+            atTopSince = 0;
+          } else if (!atTopSince) {
+            atTopSince = Date.now();
+          }
+        }, { passive: true });
         window.addEventListener('wheel', (e) => {
-          const now = Date.now();
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-          if (window.scrollY <= 0 && e.deltaY < -65 && ay > ax * 2 && now - lastPull > 1200) {
+          // Fast-path exit for normal vertical scrolling so we never force style/layout recalcs
+          if (ay >= ax) {
+            if (e.deltaY >= -90 || ay <= ax * 2) return;
+            const now = Date.now();
+            if (now - lastPull <= 1500 || window.scrollY > 0) return;
+            if (!atTopSince || now - atTopSince < 450) return;
             let el = e.target;
-            let inScrollable = false;
             while (el && el !== document.documentElement) {
-              if (el.scrollTop > 0) { inScrollable = true; break; }
+              if (el.scrollTop > 0) return;
               el = el.parentElement;
             }
-            if (!inScrollable) {
-              lastPull = now;
-              console.info('__CB_PULL_REFRESH__');
-              return;
-            }
+            lastPull = now;
+            console.info('__CB_PULL_REFRESH__');
+            return;
           }
-          if (now - last < 600) return;
           if (ax <= 50 || ax <= ay * 2) return;
+          const now = Date.now();
+          if (now - last < 600) return;
           let el = e.target;
           while (el && el !== document.documentElement) {
-            const style = getComputedStyle(el);
-            if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2) return;
+            if (el.scrollWidth > el.clientWidth + 2) {
+              const ox = getComputedStyle(el).overflowX;
+              if (ox === 'auto' || ox === 'scroll') return;
+            }
             el = el.parentElement;
           }
           last = now;

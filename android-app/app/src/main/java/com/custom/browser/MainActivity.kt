@@ -626,6 +626,16 @@ fun CustomBrowserApp() {
             ?: tabs.firstOrNull { it.id == lastRightTabId && it.pane == PaneSide.RIGHT }
             ?: tabs.firstOrNull { it.pane == PaneSide.RIGHT }
 
+        LaunchedEffect(leftTab.id, rightTab?.id, splitMode, webViews.size) {
+            val visibleIds = buildSet {
+                add(leftTab.id)
+                if (splitMode && rightTab != null) add(rightTab.id)
+            }
+            webViews.forEach { (id, wv) ->
+                if (id in visibleIds) wv.onResume() else wv.onPause()
+            }
+        }
+
         val useSideBySide = configuration.screenWidthDp >= 600
 
         if (!splitMode || rightTab == null) {
@@ -1105,6 +1115,8 @@ private fun createConfiguredWebView(
 ): WebView {
     return WebView(context).apply {
         setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -1164,7 +1176,7 @@ private fun createConfiguredWebView(
         var lastPullAt = 0L
         val density = context.resources.displayMetrics.density
         val minSwipePx = 110f * density
-        val minPullPx = 130f * density
+        val minPullPx = 160f * density
 
         setOnTouchListener { view, event ->
             when (event.actionMasked) {

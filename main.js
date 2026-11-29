@@ -3,6 +3,11 @@ const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const https = require('https');
 
+app.commandLine.appendSwitch('enable-smooth-scrolling');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 ipcMain.handle('search-suggestions', (_event, rawQuery) => {
   const query = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 160) : '';
   if (!query) return [];

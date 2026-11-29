@@ -460,6 +460,7 @@ button.active {
   position: relative;
   background: #ffffff;
   display: flex;
+  contain: layout style size;
 }
 
 .pane.hidden {
@@ -478,6 +479,8 @@ webview {
 
 webview.active {
   display: flex;
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 @keyframes history-back-in {
