@@ -1119,6 +1119,20 @@ window.addEventListener('keydown', e => {
   ) {
     activeUrlInput.focus();
     return;
+  if (
+    !e.metaKey && !e.ctrlKey && !e.altKey &&
+    (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') &&
+    !document.querySelector('dialog[open]') &&
+    urlSuggestions.hidden &&
+    !floatingNote?.contains(document.activeElement) &&
+    !floatingTab?.contains(document.activeElement) &&
+    (!['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) ||
+      (document.activeElement === activeUrlInput && !activeUrlInput.value))
+  ) {
+    e.preventDefault();
+    const delta = e.key === 'ArrowDown' ? 140 : e.key === 'ArrowUp' ? -140 : e.key === 'PageDown' ? 520 : -520;
+    tab.webview.executeJavaScript(`window.scrollBy({ top: ${delta}, behavior: 'smooth' });`).catch(() => {});
+    return;
   }
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
   if (e.key === '=' || e.key === '+') {
