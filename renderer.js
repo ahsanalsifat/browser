@@ -368,28 +368,9 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         if (window.__cbSwipeInstalled) return;
         window.__cbSwipeInstalled = true;
         let last = 0;
-        let lastPull = 0;
-        let lastNonTopAt = window.scrollY > 0 ? Date.now() : 0;
         window.addEventListener('wheel', (e) => {
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-          if (ay >= ax) {
-            if (e.deltaY >= -90 || ay <= ax * 2) return;
-            const now = Date.now();
-            if (window.scrollY > 0) {
-              lastNonTopAt = now;
-              return;
-            }
-            if (now - lastPull <= 1500 || now - lastNonTopAt < 450) return;
-            let el = e.target;
-            while (el && el !== document.documentElement) {
-              if (el.scrollTop > 0) return;
-              el = el.parentElement;
-            }
-            lastPull = now;
-            console.info('__CB_PULL_REFRESH__');
-            return;
-          }
-          if (ax <= 50 || ax <= ay * 2) return;
+          if (ay >= ax || ax <= 50 || ax <= ay * 2) return;
           const now = Date.now();
           if (now - last < 600) return;
           let el = e.target;
@@ -415,21 +396,6 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         localStorage.setItem(DAILY_LINKS_KEY, json);
         renderFavoritesBar();
       } catch {}
-    } else if (e.message === '__CB_PULL_REFRESH__') {
-      if (tab.frozen) {
-        reloadTabSafe(tab);
-      } else {
-        const indicator = document.getElementById('pull-refresh-indicator');
-        indicator?.removeAttribute('hidden');
-        tab.webview.classList.add('pull-refreshing');
-        setTimeout(() => {
-          tab.webview.reload();
-          setTimeout(() => {
-            tab.webview.classList.remove('pull-refreshing');
-            indicator?.setAttribute('hidden', '');
-          }, 350);
-        }, 220);
-      }
     } else if (e.message === '__CB_SWIPE__:back' || e.message === '__CB_SWIPE__:forward') {
       const now = Date.now();
       if (tab.swipeDisabled || now - lastSwipe < 600) return;

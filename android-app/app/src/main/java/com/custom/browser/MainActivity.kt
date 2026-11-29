@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -332,6 +334,8 @@ fun CustomBrowserApp() {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
     ) {
         // Top Safari-style compact toolbar (no Back/Forward arrows, no bookmarks bar)
         Surface(
@@ -1142,8 +1146,11 @@ private fun createConfiguredWebView(
         setLayerType(View.LAYER_TYPE_NONE, null)
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         overScrollMode = View.OVER_SCROLL_NEVER
+        isFocusable = true
+        isFocusableInTouchMode = true
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.javaScriptCanOpenWindowsAutomatically = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.offscreenPreRaster = true
         settings.userAgentString = settings.userAgentString.replace("; wv", "")
@@ -1196,12 +1203,9 @@ private fun createConfiguredWebView(
 
         var downX = 0f
         var downY = 0f
-        var startedAtTop = false
         var lastSwipeAt = 0L
-        var lastPullAt = 0L
         val density = context.resources.displayMetrics.density
         val minSwipePx = 110f * density
-        val minPullPx = 160f * density
 
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -1209,18 +1213,13 @@ private fun createConfiguredWebView(
                     onActivatePane()
                     downX = event.x
                     downY = event.y
-                    startedAtTop = scrollY == 0
                 }
                 MotionEvent.ACTION_UP -> {
                     val disabled = (view.getTag(R.id.swipe_disabled_tag) as? Boolean) ?: isSwipeDisabled()
-                    val isFrozen = (view.getTag(R.id.pull_refresh_frozen_tag) as? Boolean) ?: false
                     val now = System.currentTimeMillis()
                     val dx = event.x - downX
                     val dy = event.y - downY
-                    if (startedAtTop && !isFrozen && scrollY == 0 && dy > minPullPx && dy > abs(dx) * 2.0f && now - lastPullAt > 1200L) {
-                        lastPullAt = now
-                        reload()
-                    } else if (!disabled && now - lastSwipeAt > 500L) {
+                    if (!disabled && now - lastSwipeAt > 500L) {
                         if (abs(dx) > minSwipePx && abs(dx) > abs(dy) * 2.2f) {
                             lastSwipeAt = now
                             if (dx < 0f && canGoForward()) {
