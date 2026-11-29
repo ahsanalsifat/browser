@@ -1075,6 +1075,7 @@ fun BrowserPaneView(
             },
             update = { wv ->
                 wv.setTag(R.id.swipe_disabled_tag, tab.swipeDisabled)
+                wv.setTag(R.id.pull_refresh_frozen_tag, tab.isFrozen)
                 if (wv.settings.textZoom != tab.textZoom) {
                     wv.settings.textZoom = tab.textZoom
                 }
@@ -1151,9 +1152,12 @@ private fun createConfiguredWebView(
 
         var downX = 0f
         var downY = 0f
+        var startedAtTop = false
         var lastSwipeAt = 0L
+        var lastPullAt = 0L
         val density = context.resources.displayMetrics.density
         val minSwipePx = 110f * density
+        val minPullPx = 130f * density
 
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -1161,13 +1165,18 @@ private fun createConfiguredWebView(
                     onActivatePane()
                     downX = event.x
                     downY = event.y
+                    startedAtTop = scrollY == 0
                 }
                 MotionEvent.ACTION_UP -> {
                     val disabled = (view.getTag(R.id.swipe_disabled_tag) as? Boolean) ?: isSwipeDisabled()
+                    val isFrozen = (view.getTag(R.id.pull_refresh_frozen_tag) as? Boolean) ?: false
                     val now = System.currentTimeMillis()
-                    if (!disabled && now - lastSwipeAt > 500L) {
-                        val dx = event.x - downX
-                        val dy = event.y - downY
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    if (startedAtTop && !isFrozen && scrollY == 0 && dy > minPullPx && dy > abs(dx) * 2.0f && now - lastPullAt > 1200L) {
+                        lastPullAt = now
+                        reload()
+                    } else if (!disabled && now - lastSwipeAt > 500L) {
                         if (abs(dx) > minSwipePx && abs(dx) > abs(dy) * 2.2f) {
                             lastSwipeAt = now
                             if (dx < 0f && canGoForward()) {

@@ -366,10 +366,24 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         if (window.__cbSwipeInstalled) return;
         window.__cbSwipeInstalled = true;
         let last = 0;
+        let lastPull = 0;
         window.addEventListener('wheel', (e) => {
           const now = Date.now();
-          if (now - last < 600) return;
           const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+          if (window.scrollY <= 0 && e.deltaY < -65 && ay > ax * 2 && now - lastPull > 1200) {
+            let el = e.target;
+            let inScrollable = false;
+            while (el && el !== document.documentElement) {
+              if (el.scrollTop > 0) { inScrollable = true; break; }
+              el = el.parentElement;
+            }
+            if (!inScrollable) {
+              lastPull = now;
+              console.info('__CB_PULL_REFRESH__');
+              return;
+            }
+          }
+          if (now - last < 600) return;
           if (ax <= 50 || ax <= ay * 2) return;
           let el = e.target;
           while (el && el !== document.documentElement) {
@@ -392,6 +406,21 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
         localStorage.setItem(DAILY_LINKS_KEY, json);
         renderFavoritesBar();
       } catch {}
+    } else if (e.message === '__CB_PULL_REFRESH__') {
+      if (tab.frozen) {
+        reloadTabSafe(tab);
+      } else {
+        const indicator = document.getElementById('pull-refresh-indicator');
+        indicator?.removeAttribute('hidden');
+        tab.webview.classList.add('pull-refreshing');
+        setTimeout(() => {
+          tab.webview.reload();
+          setTimeout(() => {
+            tab.webview.classList.remove('pull-refreshing');
+            indicator?.setAttribute('hidden', '');
+          }, 350);
+        }, 220);
+      }
     } else if (e.message === '__CB_SWIPE__:back' || e.message === '__CB_SWIPE__:forward') {
       const now = Date.now();
       if (tab.swipeDisabled || now - lastSwipe < 600) return;
