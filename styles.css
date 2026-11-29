@@ -582,16 +582,23 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
     border-color: #545458;
   }
   .add-link-dialog input::placeholder { color: #98989d; }
-  .floating-note {
+  .floating-note,
+  .floating-tab {
     color: #f5f5f7;
     background: rgba(38, 40, 47, 0.94);
     border-color: rgba(255, 255, 255, 0.14);
   }
-  .floating-note-header {
+  .floating-note-header,
+  .floating-tab-header,
+  .floating-tab-form {
     border-bottom-color: rgba(255, 255, 255, 0.1);
   }
-  .floating-note-text {
+  .floating-note-text,
+  #floating-tab-url {
     color: #f5f5f7;
+  }
+  .float-quick-links button {
+    background: rgba(255, 255, 255, 0.1);
   }
 }
 
@@ -650,4 +657,82 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
   font-family: inherit;
   font-size: 13px;
   line-height: 1.45;
+}
+
+.floating-tab {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 910;
+  width: 390px;
+  height: 490px;
+  min-width: 280px;
+  min-height: 260px;
+  resize: both;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: rgba(250, 251, 255, 0.96);
+  border: 1px solid rgba(120, 130, 150, 0.25);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(24, 35, 55, 0.22);
+}
+
+.floating-tab[hidden] {
+  display: none;
+}
+
+.floating-tab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(120, 130, 150, 0.18);
+  cursor: move;
+  user-select: none;
+}
+
+.float-scope-btn {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  background: rgba(0, 122, 255, 0.14);
+  color: #007aff;
+  flex-shrink: 0;
+}
+
+.float-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.float-quick-links button {
+  font-size: 11px;
+  padding: 3px 7px;
+  background: rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+}
+
+.floating-tab-form {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(120, 130, 150, 0.14);
+}
+
+#floating-tab-url {
+  width: 100%;
+  height: 26px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+}
+
+.floating-tab-webview {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
 }

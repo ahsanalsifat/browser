@@ -22,6 +22,7 @@
       <button id="btn-new-tab" title="New Tab">+</button>
       <button id="btn-split" title="Toggle Split View">&#9707;</button>
       <button id="btn-note" title="Floating Note">&#9998;</button>
+      <button id="btn-float-tab" title="Floating Tab">&#10697;</button>
     </div>
 
     <div id="url-suggestions" class="url-suggestions" role="listbox" hidden></div>
@@ -70,6 +71,22 @@
       <button id="btn-close-note" type="button" title="Close note" aria-label="Close note">&times;</button>
     </div>
     <textarea id="floating-note-text" class="floating-note-text" placeholder="Write a quick note..."></textarea>
+  </aside>
+
+  <aside id="floating-tab" class="floating-tab" hidden>
+    <div id="floating-tab-header" class="floating-tab-header">
+      <button id="btn-float-scope" class="float-scope-btn" type="button" title="Switch between All Tabs and This Tab">All Tabs</button>
+      <div class="float-quick-links">
+        <button type="button" data-float-url="https://chatgpt.com">ChatGPT</button>
+        <button type="button" data-float-url="https://gemini.google.com">Gemini</button>
+        <button type="button" data-float-url="https://www.google.com">Google</button>
+      </div>
+      <button id="btn-close-float-tab" type="button" title="Close floating tab" aria-label="Close floating tab">&times;</button>
+    </div>
+    <form id="floating-tab-form" class="floating-tab-form">
+      <input id="floating-tab-url" type="text" placeholder="Search or enter URL..." autocomplete="off" />
+    </form>
+    <webview id="floating-tab-webview" class="floating-tab-webview" partition="persist:browser" allowpopups></webview>
   </aside>
 
   <script src="renderer.js"></script>

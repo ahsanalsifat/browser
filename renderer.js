@@ -28,6 +28,18 @@ const floatingNote = document.getElementById('floating-note');
 const floatingNoteHeader = document.getElementById('floating-note-header');
 const floatingNoteText = document.getElementById('floating-note-text');
 const btnCloseNote = document.getElementById('btn-close-note');
+const btnFloatTab = document.getElementById('btn-float-tab');
+const floatingTab = document.getElementById('floating-tab');
+const floatingTabHeader = document.getElementById('floating-tab-header');
+const btnFloatScope = document.getElementById('btn-float-scope');
+const btnCloseFloatTab = document.getElementById('btn-close-float-tab');
+const floatingTabForm = document.getElementById('floating-tab-form');
+const floatingTabUrl = document.getElementById('floating-tab-url');
+const floatingTabWebview = document.getElementById('floating-tab-webview');
+let floatingTabOpen = false;
+let floatingTabScope = 'all';
+let floatingTabOwnerId = null;
+let floatingTabInitialized = false;
 let renamingTabId = null;
 
 let tabs       = [];
@@ -451,6 +463,7 @@ function activateTab(id) {
   });
 
   renderTabs();
+  syncFloatingTabVisibility();
   const activeEl = compactStrip.querySelector('.compact-tab.active');
   if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
   if (tab.url.split('?')[0] === START_PAGE_URL) {
@@ -874,6 +887,84 @@ if (floatingNote && floatingNoteHeader) {
     floatingNote.style.bottom = 'auto';
   });
   floatingNoteHeader.addEventListener('pointerup', () => { dragging = false; });
+}
+
+function syncFloatingTabVisibility() {
+  if (!floatingTab) return;
+  const visible = floatingTabOpen && (floatingTabScope === 'all' || floatingTabOwnerId === activeTabId);
+  floatingTab.hidden = !visible;
+  btnFloatTab?.classList.toggle('active', visible);
+}
+
+function openFloatingUrl(rawUrl) {
+  if (!floatingTabWebview) return;
+  const target = normalizeUrl(rawUrl);
+  floatingTabInitialized = true;
+  floatingTabWebview.src = target;
+  if (floatingTabUrl) floatingTabUrl.value = target;
+}
+
+function toggleFloatingTab(forceOpen) {
+  if (!floatingTab) return;
+  const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !floatingTabOpen || floatingTab.hidden;
+  floatingTabOpen = nextOpen;
+  if (nextOpen) {
+    if (floatingTabScope === 'single' && !floatingTabOwnerId) floatingTabOwnerId = activeTabId;
+    if (!floatingTabInitialized) openFloatingUrl('https://chatgpt.com');
+  }
+  syncFloatingTabVisibility();
+}
+
+btnFloatTab?.addEventListener('click', () => toggleFloatingTab());
+btnCloseFloatTab?.addEventListener('click', () => toggleFloatingTab(false));
+
+btnFloatScope?.addEventListener('click', () => {
+  if (floatingTabScope === 'all') {
+    floatingTabScope = 'single';
+    floatingTabOwnerId = activeTabId;
+    btnFloatScope.textContent = 'This Tab';
+  } else {
+    floatingTabScope = 'all';
+    floatingTabOwnerId = null;
+    btnFloatScope.textContent = 'All Tabs';
+  }
+  syncFloatingTabVisibility();
+});
+
+floatingTab?.querySelectorAll('[data-float-url]').forEach(btn => {
+  btn.addEventListener('click', () => openFloatingUrl(btn.dataset.floatUrl));
+});
+
+floatingTabForm?.addEventListener('submit', e => {
+  e.preventDefault();
+  if (floatingTabUrl?.value.trim()) openFloatingUrl(floatingTabUrl.value);
+});
+
+floatingTabWebview?.addEventListener('did-navigate', e => {
+  if (floatingTabUrl && document.activeElement !== floatingTabUrl) floatingTabUrl.value = e.url;
+});
+
+if (floatingTab && floatingTabHeader) {
+  let dragging = false;
+  let offsetX = 0;
+  let offsetY = 0;
+  floatingTabHeader.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    dragging = true;
+    const rect = floatingTab.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    floatingTabHeader.setPointerCapture(e.pointerId);
+  });
+  floatingTabHeader.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const left = Math.max(8, Math.min(window.innerWidth - floatingTab.offsetWidth - 8, e.clientX - offsetX));
+    const top = Math.max(56, Math.min(window.innerHeight - floatingTab.offsetHeight - 8, e.clientY - offsetY));
+    floatingTab.style.left = left + 'px';
+    floatingTab.style.top = top + 'px';
+    floatingTab.style.bottom = 'auto';
+  });
+  floatingTabHeader.addEventListener('pointerup', () => { dragging = false; });
 }
 
 function showAddLinkDialog() {

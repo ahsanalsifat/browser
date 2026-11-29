@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
@@ -163,6 +164,12 @@ fun CustomBrowserApp() {
     val notePrefs = remember { context.getSharedPreferences("cb_floating_note_prefs", Context.MODE_PRIVATE) }
     var showFloatingNote by remember { mutableStateOf(false) }
     var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
+    var showFloatingTab by remember { mutableStateOf(false) }
+    var floatingTabAllTabs by remember { mutableStateOf(true) }
+    var floatingTabOwnerId by remember { mutableStateOf<String?>(null) }
+    var floatingTabUrl by remember { mutableStateOf("https://chatgpt.com") }
+    var floatingTabUrlInput by remember { mutableStateOf("https://chatgpt.com") }
+    var floatingWebView by remember { mutableStateOf<WebView?>(null) }
 
     val activeTab = tabs.find { it.id == activeTabId } ?: tabs.first()
     val tabListState = rememberLazyListState()
@@ -572,6 +579,23 @@ fun CustomBrowserApp() {
                             modifier = Modifier.size(19.dp)
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            val nextOpen = !showFloatingTab
+                            showFloatingTab = nextOpen
+                            if (nextOpen && !floatingTabAllTabs && floatingTabOwnerId == null) {
+                                floatingTabOwnerId = activeTabId
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = "Floating Tab",
+                            tint = if (showFloatingTab && (floatingTabAllTabs || floatingTabOwnerId == activeTabId)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -732,6 +756,123 @@ fun CustomBrowserApp() {
                         minLines = 4,
                         maxLines = 7,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    // Floating Mini-Tab overlay
+    val isFloatingTabVisible = showFloatingTab && (floatingTabAllTabs || floatingTabOwnerId == activeTabId)
+    if (isFloatingTabVisible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            contentAlignment = Alignment.BottomStart
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                tonalElevation = 8.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .widthIn(max = 350.dp)
+                    .fillMaxWidth()
+                    .height(430.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.clickable {
+                                if (floatingTabAllTabs) {
+                                    floatingTabAllTabs = false
+                                    floatingTabOwnerId = activeTabId
+                                } else {
+                                    floatingTabAllTabs = true
+                                    floatingTabOwnerId = null
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = if (floatingTabAllTabs) "All Tabs" else "This Tab",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        listOf(
+                            "ChatGPT" to "https://chatgpt.com",
+                            "Gemini" to "https://gemini.google.com",
+                            "Google" to "https://www.google.com"
+                        ).forEach { (label, target) ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable {
+                                    floatingTabUrl = target
+                                    floatingTabUrlInput = target
+                                    floatingWebView?.loadUrl(target)
+                                }
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = { showFloatingTab = false },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close floating tab", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    BasicTextField(
+                        value = floatingTabUrlInput,
+                        onValueChange = { floatingTabUrlInput = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(
+                            onGo = {
+                                val next = normalizeUrl(floatingTabUrlInput)
+                                floatingTabUrl = next
+                                floatingTabUrlInput = next
+                                floatingWebView?.loadUrl(next)
+                                focusManager.clearFocus()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    AndroidView(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        factory = { ctx ->
+                            (floatingWebView ?: createConfiguredWebView(
+                                context = ctx,
+                                tabId = "floating-mini-tab",
+                                initialUrl = floatingTabUrl,
+                                isSwipeDisabled = { true },
+                                onUpdateTab = { _, _ -> },
+                                onActivatePane = {}
+                            ).also { floatingWebView = it }).also { wv ->
+                                (wv.parent as? ViewGroup)?.removeView(wv)
+                            }
+                        }
                     )
                 }
             }
