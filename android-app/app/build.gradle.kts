@@ -24,6 +24,8 @@ android {
                 storePassword = "custombrowser123"
                 keyAlias = "custombrowser"
                 keyPassword = "custombrowser123"
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
