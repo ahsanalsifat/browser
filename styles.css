@@ -305,6 +305,10 @@ button.active {
   text-overflow: ellipsis;
 }
 
+.url-suggestions[hidden] {
+  display: none;
+}
+
 .url-suggestions {
   position: fixed;
   top: 48px;

@@ -115,6 +115,18 @@ app.on('before-quit', () => {
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
   try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
+  contents.setWindowOpenHandler(({ url, features }) => {
+    if (!url || !/^https?:\/\//i.test(url)) return { action: 'deny' };
+    // Keep OAuth / sized popup windows working natively, and open normal links as new tabs
+    if (features && features.trim().length > 0) {
+      return { action: 'allow' };
+    }
+    const hostWin = BrowserWindow.getAllWindows()[0];
+    if (hostWin && !hostWin.isDestroyed()) {
+      hostWin.webContents.send('open-url-in-tab', url);
+    }
+    return { action: 'deny' };
+  });
   contents.on('context-menu', (_e, params) => {
     const template = [];
     if (params.selectionText && params.selectionText.trim()) {
@@ -149,6 +161,16 @@ app.whenReady().then(() => {
   app.userAgentFallback = cleanUa;
   const browserSession = session.fromPartition('persist:browser');
   browserSession.setUserAgent(cleanUa);
+  browserSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = { ...details.requestHeaders };
+    if (headers['sec-ch-ua']) {
+      headers['sec-ch-ua'] = headers['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
+    }
+    if (headers['Sec-CH-UA']) {
+      headers['Sec-CH-UA'] = headers['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
+    }
+    callback({ requestHeaders: headers });
+  });
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   createWindow();
   if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify();

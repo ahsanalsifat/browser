@@ -452,6 +452,13 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     if (tab.id === activeTabId && document.activeElement !== activeUrlInput) renderTabs();
   });
 
+  webview.addEventListener('new-window', (e) => {
+    if (e.url && /^https?:\/\//i.test(e.url) && e.disposition !== 'new-window') {
+      e.preventDefault();
+      createTab(e.url, tab.pane);
+    }
+  });
+
   tabs.push(tab);
   activateTab(id);
 }
@@ -1157,8 +1164,12 @@ window.addEventListener('keydown', e => {
 /* ── start-page link navigation ──────────────────────── */
 ipcRenderer.on('start-page-navigate', (_e, url) => {
   const tab = tabs.find(t => t.id === activeTabId);
-  if (tab) tab.webview.loadURL(url);}
-);
+  if (tab) tab.webview.loadURL(url);
+});
+
+ipcRenderer.on('open-url-in-tab', (_e, url) => {
+  if (url && /^https?:\/\//i.test(url)) createTab(url, activePane);
+});
 
 /* ── Split view ──────────────────────────────────────── */
 function setSplitMode(enabled, createDefaultTab = true) {
