@@ -120,6 +120,7 @@ fun displayHostOrTitle(tab: BrowserTab): String {
     val prefix = if (tab.isFrozen) "❄️ " else ""
     if (!tab.customTitle.isNullOrBlank()) return prefix + tab.customTitle
     if (tab.url == HOME_URL) return prefix + "Home"
+    if (tab.url.startsWith("data:", ignoreCase = true)) return prefix + tab.title.ifBlank { "Saved Document" }
     return try {
         prefix + (Uri.parse(tab.url).host?.removePrefix("www.") ?: tab.title)
     } catch (_: Exception) {

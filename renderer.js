@@ -78,10 +78,32 @@ function displayUrl(url) {
   return url.startsWith('file://') ? '' : url;
 }
 
+const AUTO_OPEN_WORD_DOC_KEY = 'cb_auto_open_word_doc_v1';
+
+function isAutoOpenWordDocEnabled() {
+  try {
+    return localStorage.getItem(AUTO_OPEN_WORD_DOC_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function openSavedWordDocTab(res) {
+  if (!res?.html) return;
+  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(res.html)}`;
+  createTab(dataUrl, activePane);
+  const created = tabs[tabs.length - 1];
+  if (created) {
+    created.customTitle = `📄 ${res.title || 'Saved Document'}`;
+    renderTabs();
+  }
+}
+
 function displayHostOrTitle(tab) {
   const prefix = tab.frozen ? '❄️ ' : '';
   if (tab.customTitle) return prefix + tab.customTitle;
   if (!tab.url || tab.url.startsWith('file://')) return tab.frozen ? '❄️ Home' : '';
+  if (tab.url.startsWith('data:')) return prefix + (tab.title || 'Saved Document');
   try {
     return prefix + new URL(tab.url).hostname.replace(/^www\./, '');
   } catch {
@@ -608,9 +630,20 @@ function showTabMenu(event, tab, startRename) {
       const data = await tab.webview.executeJavaScript(
         "({ title: document.title || '', url: location.href || '', text: (document.body && document.body.innerText) || document.documentElement.innerText || '' })"
       );
-      await ipcRenderer.invoke('save-word-doc', data);
+      const res = await ipcRenderer.invoke('save-word-doc', data);
+      if (res?.saved && isAutoOpenWordDocEnabled()) {
+        openSavedWordDocTab(res);
+      }
     } catch {}
   }, !isWebPage);
+  addItem(
+    isAutoOpenWordDocEnabled() ? '✓ Auto-open saved Word doc' : 'Auto-open saved Word doc',
+    () => {
+      try {
+        localStorage.setItem(AUTO_OPEN_WORD_DOC_KEY, String(!isAutoOpenWordDocEnabled()));
+      } catch {}
+    }
+  );
   addItem(tab.swipeDisabled ? 'Enable swipe for this tab' : 'Disable swipe for this tab', () => {
     tab.swipeDisabled = !tab.swipeDisabled;
   });
@@ -1161,6 +1194,12 @@ ipcRenderer.on('start-page-navigate', (_e, url) => {
 
 ipcRenderer.on('open-url-in-tab', (_e, url) => {
   if (url && /^https?:\/\//i.test(url)) createTab(url, activePane);
+});
+
+ipcRenderer.on('word-doc-saved', (_e, res) => {
+  if (res?.saved && isAutoOpenWordDocEnabled()) {
+    openSavedWordDocTab(res);
+  }
 });
 
 function nudgeConnections() {

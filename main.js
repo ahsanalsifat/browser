@@ -166,7 +166,7 @@ async function saveWordDocDialog(win, payload) {
   const html = buildWordHtml(payload?.title, payload?.url, payload?.text);
   fs.writeFileSync(filePath, '\ufeff' + html, 'utf8');
   shell.showItemInFolder(filePath);
-  return { saved: true, filePath };
+  return { saved: true, filePath, html, title: payload?.title || safeName };
 }
 
 ipcMain.handle('save-word-doc', async (event, payload) => {
@@ -214,7 +214,10 @@ app.on('web-contents-created', (_event, contents) => {
           try {
             const data = await contents.executeJavaScript("({ title: document.title || '', url: location.href || '', text: (document.body && document.body.innerText) || document.documentElement.innerText || '' })");
             const hostWin = BrowserWindow.fromWebContents(contents) || BrowserWindow.getAllWindows()[0];
-            await saveWordDocDialog(hostWin, data);
+            const res = await saveWordDocDialog(hostWin, data);
+            if (res?.saved && hostWin && !hostWin.isDestroyed()) {
+              hostWin.webContents.send('word-doc-saved', res);
+            }
           } catch {}
         }
       });

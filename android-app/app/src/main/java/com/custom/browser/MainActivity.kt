@@ -184,6 +184,7 @@ fun CustomBrowserApp() {
     var showFloatingTab by remember { mutableStateOf(false) }
     var showHeaderMenu by remember { mutableStateOf(false) }
     var keepAwake by remember { mutableStateOf(false) }
+    var autoOpenWordDoc by remember { mutableStateOf(notePrefs.getBoolean("auto_open_word_doc", true)) }
 
     DisposableEffect(keepAwake) {
         val window = (context as? Activity)?.window
@@ -651,8 +652,33 @@ fun CustomBrowserApp() {
                                     context = context,
                                     webView = webViews[activeTab.id],
                                     fallbackTitle = activeTab.customTitle ?: activeTab.title,
-                                    fallbackUrl = activeTab.url
+                                    fallbackUrl = activeTab.url,
+                                    onSaved = { docTitle, docHtml ->
+                                        if (autoOpenWordDoc) {
+                                            val dataUrl = "data:text/html;charset=utf-8,${Uri.encode(docHtml)}"
+                                            val newId = "tab-${nextTabCounter++}"
+                                            tabs.add(
+                                                BrowserTab(
+                                                    id = newId,
+                                                    url = dataUrl,
+                                                    title = docTitle,
+                                                    customTitle = "📄 $docTitle",
+                                                    pane = activePane
+                                                )
+                                            )
+                                            activateTab(newId)
+                                        }
+                                    }
                                 )
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (autoOpenWordDoc) "Auto-open saved doc: ON" else "Auto-open saved doc: OFF") },
+                            onClick = {
+                                showHeaderMenu = false
+                                autoOpenWordDoc = !autoOpenWordDoc
+                                notePrefs.edit().putBoolean("auto_open_word_doc", autoOpenWordDoc).apply()
                             }
                         )
                     }
@@ -1214,7 +1240,7 @@ private fun createConfiguredWebView(
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: ""
-                return !u.startsWith("http://") && !u.startsWith("https://")
+                return !u.startsWith("http://") && !u.startsWith("https://") && !u.startsWith("data:")
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -1393,7 +1419,8 @@ private fun savePageAsWordDoc(
     context: Context,
     webView: WebView?,
     fallbackTitle: String,
-    fallbackUrl: String
+    fallbackUrl: String,
+    onSaved: (String, String) -> Unit = { _, _ -> }
 ) {
     if (webView == null) {
         Toast.makeText(context, "Open a webpage first", Toast.LENGTH_SHORT).show()
@@ -1415,7 +1442,8 @@ private fun savePageAsWordDoc(
                 .take(80)
                 .ifBlank { "webpage" }
             val fileName = "$safeName.doc"
-            val content = ("\uFEFF" + buildWordDocHtml(title, url, text)).toByteArray(Charsets.UTF_8)
+            val docHtml = buildWordDocHtml(title, url, text)
+            val content = ("\uFEFF" + docHtml).toByteArray(Charsets.UTF_8)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -1427,6 +1455,7 @@ private fun savePageAsWordDoc(
                 if (uri != null) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(content) }
                     Toast.makeText(context, "Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
+                    onSaved(title, docHtml)
                 } else {
                     Toast.makeText(context, "Could not save document", Toast.LENGTH_SHORT).show()
                 }
@@ -1437,6 +1466,7 @@ private fun savePageAsWordDoc(
                 val file = File(dir, fileName)
                 FileOutputStream(file).use { it.write(content) }
                 Toast.makeText(context, "Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
+                onSaved(title, docHtml)
             }
         } catch (_: Exception) {
             Toast.makeText(context, "Could not save document", Toast.LENGTH_SHORT).show()
