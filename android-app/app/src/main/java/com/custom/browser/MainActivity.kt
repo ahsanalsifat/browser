@@ -1143,6 +1143,10 @@ private fun createConfiguredWebView(
     onActivatePane: () -> Unit
 ): WebView {
     return WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
         setLayerType(View.LAYER_TYPE_NONE, null)
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -1153,10 +1157,14 @@ private fun createConfiguredWebView(
         isFocusableInTouchMode = true
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.offscreenPreRaster = true
-        settings.userAgentString = settings.userAgentString.replace("; wv", "")
+        settings.userAgentString = settings.userAgentString
+            .replace("; wv", "")
+            .replace("Version/4.0 ", "")
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
@@ -1169,7 +1177,8 @@ private fun createConfiguredWebView(
 
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                return false
+                val u = request?.url?.toString() ?: ""
+                return !u.startsWith("http://") && !u.startsWith("https://")
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
