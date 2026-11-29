@@ -364,38 +364,6 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   webview.addEventListener('dom-ready', () => {
     try { webview.setZoomFactor(tab.zoomFactor); } catch {}
-    webview.executeJavaScript(`
-      (() => {
-        if (window.__cbSwipeInstalled) return;
-        window.__cbSwipeInstalled = true;
-        let last = 0;
-        let lastPinch = 0;
-        window.addEventListener('wheel', (e) => {
-          if (e.ctrlKey && Math.abs(e.deltaY) > 1) {
-            const now = Date.now();
-            if (now - lastPinch > 80) {
-              lastPinch = now;
-              console.info('__CB_PINCH_ZOOM__:' + (e.deltaY < 0 ? 'in' : 'out'));
-            }
-            return;
-          }
-          const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-          if (ay >= ax || ax <= 50 || ax <= ay * 2) return;
-          const now = Date.now();
-          if (now - last < 600) return;
-          let el = e.target;
-          while (el && el !== document.documentElement) {
-            if (el.scrollWidth > el.clientWidth + 2) {
-              const ox = getComputedStyle(el).overflowX;
-              if (ox === 'auto' || ox === 'scroll') return;
-            }
-            el = el.parentElement;
-          }
-          last = now;
-          console.info('__CB_SWIPE__:' + (e.deltaX > 0 ? 'forward' : 'back'));
-        }, { passive: true });
-      })();
-    `).catch(() => {});
   });
 
   webview.addEventListener('console-message', (e) => {

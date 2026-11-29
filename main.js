@@ -4,6 +4,7 @@ const path = require('path');
 const https = require('https');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('num-raster-threads', '4');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('renderer-process-limit', '16');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
