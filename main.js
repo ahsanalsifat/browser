@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard, powerMonitor } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const https = require('https');
@@ -173,6 +173,11 @@ app.whenReady().then(() => {
   });
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   createWindow();
+  powerMonitor.on('resume', () => {
+    BrowserWindow.getAllWindows().forEach(w => {
+      if (!w.isDestroyed()) w.webContents.send('system-resumed');
+    });
+  });
   if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
