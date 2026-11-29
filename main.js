@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const https = require('https');
@@ -110,6 +110,33 @@ app.on('before-quit', () => {
   if (awakeBlockerId !== null && powerSaveBlocker.isStarted(awakeBlockerId)) {
     powerSaveBlocker.stop(awakeBlockerId);
   }
+});
+
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() !== 'webview') return;
+  contents.on('context-menu', (_e, params) => {
+    const template = [];
+    if (params.selectionText && params.selectionText.trim()) {
+      if (params.isEditable) template.push({ label: 'Cut', role: 'cut' });
+      template.push({ label: 'Copy', role: 'copy' });
+    }
+    if (params.isEditable) {
+      template.push({ label: 'Paste', role: 'paste' });
+      template.push({ label: 'Select All', role: 'selectAll' });
+    }
+    if (params.linkURL) {
+      if (template.length) template.push({ type: 'separator' });
+      template.push({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
+    }
+    if (!template.length) {
+      if (contents.canGoBack()) template.push({ label: 'Back', click: () => contents.goBack() });
+      if (contents.canGoForward()) template.push({ label: 'Forward', click: () => contents.goForward() });
+      template.push({ label: 'Reload', click: () => contents.reload() });
+      template.push({ type: 'separator' });
+      template.push({ label: 'Select All', role: 'selectAll' });
+    }
+    Menu.buildFromTemplate(template).popup({ window: BrowserWindow.fromWebContents(contents) || undefined });
+  });
 });
 
 app.whenReady().then(() => {
