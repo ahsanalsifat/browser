@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -165,6 +166,7 @@ fun CustomBrowserApp() {
     var showFloatingNote by remember { mutableStateOf(false) }
     var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
     var showFloatingTab by remember { mutableStateOf(false) }
+    var showHeaderMenu by remember { mutableStateOf(false) }
     var floatingTabAllTabs by remember { mutableStateOf(true) }
     var floatingTabOwnerId by remember { mutableStateOf<String?>(null) }
     var floatingTabUrl by remember { mutableStateOf("https://chatgpt.com") }
@@ -538,62 +540,67 @@ fun CustomBrowserApp() {
                     }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box {
                     IconButton(
-                        onClick = { navigateTab(activeTab.id, HOME_URL) },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(Icons.Rounded.Home, contentDescription = "Home", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = { createTab(HOME_URL, activePane) },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "New Tab", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = { setSplitMode(!splitMode) },
-                        modifier = Modifier.size(34.dp)
+                        onClick = { showHeaderMenu = true },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                     ) {
                         Icon(
-                            Icons.Rounded.ViewAgenda,
-                            contentDescription = "Split View",
-                            tint = if (splitMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            Icons.Rounded.Menu,
+                            contentDescription = "Menu",
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(
-                        onClick = { showFloatingNote = !showFloatingNote },
-                        modifier = Modifier.size(34.dp)
+                    DropdownMenu(
+                        expanded = showHeaderMenu,
+                        onDismissRequest = { showHeaderMenu = false }
                     ) {
-                        Icon(
-                            Icons.Rounded.EditNote,
-                            contentDescription = "Quick Note",
-                            tint = if (showFloatingNote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val nextOpen = !showFloatingTab
-                            showFloatingTab = nextOpen
-                            if (nextOpen && !floatingTabAllTabs && floatingTabOwnerId == null) {
-                                floatingTabOwnerId = activeTabId
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Home") },
+                            onClick = {
+                                showHeaderMenu = false
+                                navigateTab(activeTab.id, HOME_URL)
                             }
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.PictureInPictureAlt,
-                            contentDescription = "Floating Tab",
-                            tint = if (showFloatingTab && (floatingTabAllTabs || floatingTabOwnerId == activeTabId)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("New Tab") },
+                            onClick = {
+                                showHeaderMenu = false
+                                createTab(HOME_URL, activePane)
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.ViewAgenda, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (splitMode) "Close Split View" else "Split View") },
+                            onClick = {
+                                showHeaderMenu = false
+                                setSplitMode(!splitMode)
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (showFloatingNote) "Hide Quick Note" else "Quick Note") },
+                            onClick = {
+                                showHeaderMenu = false
+                                showFloatingNote = !showFloatingNote
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (showFloatingTab) "Hide Floating Tab" else "Floating Tab") },
+                            onClick = {
+                                showHeaderMenu = false
+                                val nextOpen = !showFloatingTab
+                                showFloatingTab = nextOpen
+                                if (nextOpen && !floatingTabAllTabs && floatingTabOwnerId == null) {
+                                    floatingTabOwnerId = activeTabId
+                                }
+                            }
                         )
                     }
                 }
