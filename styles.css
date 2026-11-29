@@ -581,24 +581,6 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
     border-color: #545458;
   }
   .add-link-dialog input::placeholder { color: #98989d; }
-  .floating-note,
-  .floating-tab {
-    color: #f5f5f7;
-    background: rgba(38, 40, 47, 0.94);
-    border-color: rgba(255, 255, 255, 0.14);
-  }
-  .floating-note-header,
-  .floating-tab-header,
-  .floating-tab-form {
-    border-bottom-color: rgba(255, 255, 255, 0.1);
-  }
-  .floating-note-text,
-  #floating-tab-url {
-    color: #f5f5f7;
-  }
-  .float-quick-links button {
-    background: rgba(255, 255, 255, 0.1);
-  }
 }
 
 .floating-note {
@@ -775,4 +757,34 @@ webview.pull-refreshing {
 @keyframes pull-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .floating-note,
+  .floating-tab {
+    color: #f5f5f7;
+    background: rgba(38, 40, 47, 0.96);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+  .floating-note-header,
+  .floating-tab-header,
+  .floating-tab-form {
+    color: #f5f5f7;
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+  }
+  .floating-note-header button,
+  .floating-tab-header button {
+    color: #f5f5f7;
+  }
+  .floating-note-text,
+  #floating-tab-url {
+    color: #f5f5f7;
+  }
+  .floating-note-text::placeholder,
+  #floating-tab-url::placeholder {
+    color: #98989d;
+  }
+  .float-quick-links button {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
