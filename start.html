@@ -281,7 +281,8 @@
     function knownBrandFor(url) {
       let host = '';
       try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch {}
-      if (host === 'google.com' || host.endsWith('.google.com')) return 'google';
+      if (host === 'gemini.google.com') return 'gemini';
+      if (host === 'google.com') return 'google';
       if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') return 'youtube';
       return '';
     }
@@ -342,8 +343,8 @@
       const brand = knownBrandFor(link.url);
       if (brand) {
         const img = document.createElement('img');
-        img.src = brand === 'google' ? 'assets/google.svg' : 'assets/youtube.svg';
-        img.alt = `${brand === 'google' ? 'Google' : 'YouTube'} logo`;
+        img.src = brand === 'google' ? 'assets/google.svg' : brand === 'gemini' ? 'assets/gemini.svg' : 'assets/youtube.svg';
+        img.alt = `${brand === 'google' ? 'Google' : brand === 'gemini' ? 'Gemini' : 'YouTube'} logo`;
         iconEl.style.background = '#ffffff';
         img.onerror = () => {
           img.remove();
