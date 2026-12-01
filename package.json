@@ -21,7 +21,11 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Flow Browser uses the microphone for voice-to-text dictation.",
+        "NSSpeechRecognitionUsageDescription": "Flow Browser uses speech recognition to type into webpages."
+      }
     },
     "win": {
       "target": [

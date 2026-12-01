@@ -2,8 +2,11 @@ package com.custom.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -11,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.RecognizerIntent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -24,7 +28,9 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,6 +77,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -233,6 +240,56 @@ fun CustomBrowserApp() {
 
     val activeTab = tabs.find { it.id == activeTabId } ?: tabs.first()
     val tabListState = rememberLazyListState()
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                val wv = webViews[activeTab.id]
+                if (activeTab.url != HOME_URL && wv != null) {
+                    val jsArg = JSONObject.quote("$spoken ")
+                    wv.evaluateJavascript(
+                        """(function(text){
+                            var el = document.activeElement;
+                            while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+                            if (!el || el === document.body || el === document.documentElement) {
+                                el = document.querySelector('#prompt-textarea, textarea:not([disabled]), [contenteditable="true"], input[type="text"]:not([disabled]), input[type="search"]:not([disabled])');
+                            }
+                            if (!el) return false;
+                            el.focus();
+                            if (el.isContentEditable) {
+                                document.execCommand('insertText', false, text);
+                                el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+                                return true;
+                            }
+                            if ('value' in el) {
+                                var s = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+                                var e = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+                                el.value = el.value.slice(0, s) + text + el.value.slice(e);
+                                el.dispatchEvent(new Event('input', { bubbles: true }));
+                                el.dispatchEvent(new Event('change', { bubbles: true }));
+                                return true;
+                            }
+                            return false;
+                        })($jsArg)"""
+                    ) { res ->
+                        if (res != "true") {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Voice Text", spoken))
+                            Toast.makeText(context, "Copied: $spoken", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    urlDraft = TextFieldValue(spoken, TextRange(spoken.length))
+                    isEditingUrl = true
+                }
+            }
+        }
+    }
 
     fun updateTab(id: String, transform: (BrowserTab) -> BrowserTab) {
         val idx = tabs.indexOfFirst { it.id == id }
@@ -656,6 +713,31 @@ fun CustomBrowserApp() {
                             onClick = {
                                 showHeaderMenu = false
                                 showTodoList = !showTodoList
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Google Voice to Text") },
+                            onClick = {
+                                showHeaderMenu = false
+                                val googleIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    setPackage("com.google.android.googlequicksearchbox")
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
+                                }
+                                try {
+                                    voiceLauncher.launch(googleIntent)
+                                } catch (_: Exception) {
+                                    try {
+                                        val fallbackIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
+                                        }
+                                        voiceLauncher.launch(fallbackIntent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "Google Voice recognition not available on this device", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         )
                         DropdownMenuItem(
@@ -1375,6 +1457,9 @@ private fun createConfiguredWebView(
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
+        settings.saveFormData = false
+        @Suppress("DEPRECATION")
+        settings.setRenderPriority(WebSettings.RenderPriority.HIGH)
         val webView = this
         CookieManager.getInstance().apply {
             setAcceptCookie(true)

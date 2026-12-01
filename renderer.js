@@ -135,6 +135,17 @@ function readHistory() {
   }
 }
 
+let historySaveTimer = null;
+let renderTabsRaf = null;
+
+function scheduleRenderTabs() {
+  if (renderTabsRaf !== null) return;
+  renderTabsRaf = requestAnimationFrame(() => {
+    renderTabsRaf = null;
+    if (document.activeElement !== activeUrlInput) renderTabs();
+  });
+}
+
 function saveVisitedPage(tab) {
   if (!/^https?:\/\//i.test(tab.url)) return;
   let host = '';
@@ -145,8 +156,10 @@ function saveVisitedPage(tab) {
   const history = current.filter(item => item.url !== tab.url);
   history.unshift({ title: nextTitle, url: tab.url, visitedAt: Date.now() });
   cachedHistory = history.slice(0, 100);
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(cachedHistory)); }
-  catch {}
+  clearTimeout(historySaveTimer);
+  historySaveTimer = setTimeout(() => {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(cachedHistory)); } catch {}
+  }, 800);
 }
 
 const POPULAR_SITES = [
@@ -421,21 +434,21 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     if (tab.title === nextTitle) return;
     tab.title = nextTitle;
     saveVisitedPage(tab);
-    if (document.activeElement !== activeUrlInput) renderTabs();
+    if (tab.id !== activeTabId || tab.customTitle) scheduleRenderTabs();
   });
 
   webview.addEventListener('page-favicon-updated', (e) => {
     const nextFavicon = e.favicons?.[0];
     if (!nextFavicon || tab.favicon === nextFavicon) return;
     tab.favicon = nextFavicon;
-    if (document.activeElement !== activeUrlInput) renderTabs();
+    scheduleRenderTabs();
   });
 
   webview.addEventListener('did-navigate', (e) => {
     tab.url = e.url;
     saveVisitedPage(tab);
     tab.favicon = null;
-    if (document.activeElement !== activeUrlInput) renderTabs();
+    scheduleRenderTabs();
     animateHistoryNavigation(tab);
   });
 
@@ -1068,6 +1081,193 @@ if (floatingTodo && floatingTodoHeader) {
   floatingTodoHeader.addEventListener('pointerup', () => { dragging = false; });
 }
 
+const btnVoice = document.getElementById('btn-voice');
+const floatingVoice = document.getElementById('floating-voice');
+const floatingVoiceHeader = document.getElementById('floating-voice-header');
+const voiceStatus = document.getElementById('voice-status');
+const btnVoiceToggle = document.getElementById('btn-voice-toggle');
+const btnCloseVoice = document.getElementById('btn-close-voice');
+const voiceTranscript = document.getElementById('voice-transcript');
+const btnVoiceClear = document.getElementById('btn-voice-clear');
+const btnVoiceInsert = document.getElementById('btn-voice-insert');
+
+let voiceRecognition = null;
+let voiceListening = false;
+
+async function insertTextIntoActiveTab(text) {
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || !text) return false;
+  try {
+    return await tab.webview.executeJavaScript(`(function(text) {
+      function getDeepActive(root) {
+        var el = root.activeElement;
+        while (el && el.shadowRoot && el.shadowRoot.activeElement) {
+          el = el.shadowRoot.activeElement;
+        }
+        return el;
+      }
+      var el = getDeepActive(document);
+      if (!el || el === document.body || el === document.documentElement) {
+        el = document.querySelector('#prompt-textarea, textarea:not([disabled]), [contenteditable="true"], input[type="text"]:not([disabled]), input[type="search"]:not([disabled])');
+      }
+      if (!el) return false;
+      el.focus();
+      if (el.isContentEditable) {
+        document.execCommand('insertText', false, text);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+        return true;
+      }
+      if ('value' in el) {
+        var start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+        var nextVal = el.value.slice(0, start) + text + el.value.slice(end);
+        var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        var setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setter) setter.call(el, nextVal);
+        else el.value = nextVal;
+        if (typeof el.setSelectionRange === 'function') {
+          el.setSelectionRange(start + text.length, start + text.length);
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      }
+      return false;
+    })(${JSON.stringify(text)})`);
+  } catch {
+    return false;
+  }
+}
+
+function setVoiceUiState(listening, statusText) {
+  voiceListening = listening;
+  if (btnVoiceToggle) btnVoiceToggle.textContent = listening ? 'Stop' : 'Start';
+  if (voiceStatus) voiceStatus.textContent = statusText || (listening ? 'Listening...' : 'Voice to Text');
+  btnVoice?.classList.toggle('active', listening || (floatingVoice && !floatingVoice.hidden));
+}
+
+function stopVoiceRecognition() {
+  if (voiceRecognition) {
+    try { voiceRecognition.stop(); } catch {}
+    voiceRecognition = null;
+  }
+  setVoiceUiState(false, 'Voice to Text');
+}
+
+function startVoiceRecognition() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    const tip = process.platform === 'darwin'
+      ? 'Press Fn twice (or Edit → Start Dictation)'
+      : 'Press Win + H to dictate';
+    setVoiceUiState(false, tip);
+    return;
+  }
+  if (voiceRecognition) stopVoiceRecognition();
+  const rec = new SpeechRec();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.lang = navigator.language || 'en-US';
+  let baseText = voiceTranscript?.value ? voiceTranscript.value.trimEnd() + ' ' : '';
+
+  rec.onstart = () => setVoiceUiState(true, 'Listening...');
+  rec.onresult = async (event) => {
+    let interim = '';
+    let finalChunk = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0]?.transcript || '';
+      if (event.results[i].isFinal) finalChunk += t;
+      else interim += t;
+    }
+    if (finalChunk) {
+      baseText += finalChunk;
+      if (voiceTranscript) voiceTranscript.value = baseText;
+      await insertTextIntoActiveTab(finalChunk);
+    } else if (voiceTranscript) {
+      voiceTranscript.value = baseText + interim;
+    }
+  };
+  rec.onerror = (event) => {
+    const err = event?.error || '';
+    if (err === 'network' || err === 'service-not-allowed' || err === 'not-allowed') {
+      const tip = process.platform === 'darwin'
+        ? 'Use Fn twice / Edit → Start Dictation'
+        : 'Use Win + H for Voice Typing';
+      setVoiceUiState(false, tip);
+    } else {
+      setVoiceUiState(false, 'Voice stopped');
+    }
+    voiceRecognition = null;
+  };
+  rec.onend = () => {
+    if (voiceListening) setVoiceUiState(false, 'Voice to Text');
+    voiceRecognition = null;
+  };
+  voiceRecognition = rec;
+  try {
+    rec.start();
+  } catch {
+    setVoiceUiState(false, 'Could not start mic');
+  }
+}
+
+function toggleFloatingVoice(forceOpen) {
+  if (!floatingVoice) return;
+  const show = typeof forceOpen === 'boolean' ? forceOpen : floatingVoice.hidden;
+  floatingVoice.hidden = !show;
+  btnVoice?.classList.toggle('active', show);
+  if (show) {
+    startVoiceRecognition();
+    voiceTranscript?.focus();
+  } else {
+    stopVoiceRecognition();
+  }
+}
+
+btnVoice?.addEventListener('click', () => toggleFloatingVoice());
+btnCloseVoice?.addEventListener('click', () => toggleFloatingVoice(false));
+btnVoiceToggle?.addEventListener('click', () => {
+  if (voiceListening) stopVoiceRecognition();
+  else startVoiceRecognition();
+});
+btnVoiceClear?.addEventListener('click', () => {
+  if (voiceTranscript) {
+    voiceTranscript.value = '';
+    voiceTranscript.focus();
+  }
+});
+btnVoiceInsert?.addEventListener('click', async () => {
+  const text = voiceTranscript?.value.trim();
+  if (!text) return;
+  const inserted = await insertTextIntoActiveTab(text + ' ');
+  if (inserted && voiceStatus) voiceStatus.textContent = 'Inserted into page!';
+  else if (voiceStatus) voiceStatus.textContent = 'Click a text box on the page first';
+});
+
+if (floatingVoice && floatingVoiceHeader) {
+  let dragging = false;
+  let offsetX = 0;
+  let offsetY = 0;
+  floatingVoiceHeader.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    dragging = true;
+    const rect = floatingVoice.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    floatingVoiceHeader.setPointerCapture(e.pointerId);
+  });
+  floatingVoiceHeader.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const left = Math.max(8, Math.min(window.innerWidth - floatingVoice.offsetWidth - 8, e.clientX - offsetX));
+    const top = Math.max(56, Math.min(window.innerHeight - floatingVoice.offsetHeight - 8, e.clientY - offsetY));
+    floatingVoice.style.left = left + 'px';
+    floatingVoice.style.top = top + 'px';
+    floatingVoice.style.right = 'auto';
+    floatingVoice.style.bottom = 'auto';
+  });
+  floatingVoiceHeader.addEventListener('pointerup', () => { dragging = false; });
+}
+
 btnAwake?.addEventListener('click', async () => {
   awakeEnabled = !awakeEnabled;
   btnAwake.classList.toggle('active', awakeEnabled);
@@ -1275,6 +1475,7 @@ window.addEventListener('keydown', e => {
     !document.querySelector('dialog[open]') &&
     !floatingNote?.contains(document.activeElement) &&
     !floatingTodo?.contains(document.activeElement) &&
+    !floatingVoice?.contains(document.activeElement) &&
     !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   ) {
     activeUrlInput.focus();
@@ -1287,6 +1488,7 @@ window.addEventListener('keydown', e => {
     urlSuggestions.hidden &&
     !floatingNote?.contains(document.activeElement) &&
     !floatingTodo?.contains(document.activeElement) &&
+    !floatingVoice?.contains(document.activeElement) &&
     !floatingTab?.contains(document.activeElement) &&
     (!['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) ||
       (document.activeElement === activeUrlInput && !activeUrlInput.value))

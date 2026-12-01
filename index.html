@@ -23,6 +23,7 @@
       <button id="btn-split" title="Toggle Split View">&#9707;</button>
       <button id="btn-note" title="Floating Note">&#9998;</button>
       <button id="btn-todo" title="To-Do List">&#9745;</button>
+      <button id="btn-voice" title="Voice to Text">&#127908;</button>
       <button id="btn-float-tab" title="Floating Tab">&#10697;</button>
       <button id="btn-awake" title="Awake (Keep Screen On)">&#9728;</button>
     </div>
@@ -94,6 +95,21 @@
       <button type="submit" class="todo-add-btn">Add</button>
     </form>
     <ul id="todo-list" class="todo-list"></ul>
+  </aside>
+
+  <aside id="floating-voice" class="floating-note floating-voice" hidden>
+    <div id="floating-voice-header" class="floating-note-header">
+      <span id="voice-status">Voice to Text</span>
+      <div style="display: flex; align-items: center; gap: 2px;">
+        <button id="btn-voice-toggle" type="button" style="font-size: 11px;">Start</button>
+        <button id="btn-close-voice" type="button" title="Close voice input" aria-label="Close voice input">&times;</button>
+      </div>
+    </div>
+    <textarea id="voice-transcript" class="floating-note-text" placeholder="Click Start and speak, or use Fn twice (Mac) / Win+H (Windows) to dictate here or directly in any website box..."></textarea>
+    <div class="voice-actions">
+      <button id="btn-voice-clear" type="button">Clear</button>
+      <button id="btn-voice-insert" type="button" class="dialog-submit">Insert into Page</button>
+    </div>
   </aside>
 
   <aside id="floating-tab" class="floating-tab" hidden>
