@@ -1,6 +1,6 @@
 {
   "name": "flow-browser",
-  "version": "1.0.65",
+  "version": "1.0.66",
   "description": "A clean, fast web browser with split-screen, floating tools, and tab management",
   "main": "main.js",
   "scripts": {
