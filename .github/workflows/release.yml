@@ -56,7 +56,7 @@ jobs:
     needs: prepare
     runs-on: ${{ matrix.os }}
     strategy:
-      max-parallel: 1
+      fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     steps:
@@ -66,6 +66,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
       - run: npm install
       - name: Build and Publish
         env:
@@ -141,8 +142,8 @@ jobs:
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
           VER="${TAG#v}"
-          cp apk-out/app-release.apk "Custom-Browser-${VER}-android.apk"
-          gh release upload "$TAG" "Custom-Browser-${VER}-android.apk" --repo "${{ github.repository }}" --clobber
+          cp apk-out/app-release.apk "Flow-Browser-${VER}-android.apk"
+          gh release upload "$TAG" "Flow-Browser-${VER}-android.apk" --repo "${{ github.repository }}" --clobber
 
       - name: Publish the completed release
         uses: actions/github-script@v9
