@@ -114,7 +114,7 @@ ipcMain.handle('start-native-dictation', () => {
       'osascript',
       [
         '-e',
-        'tell application "System Events" to tell process "Flow Browser" to click menu item "Start Dictation…" of menu "Edit" of menu bar 1'
+        'tell application "System Events" to tell process "Flow Browser" to try\nclick menu item "Start Dictation…" of menu "Edit" of menu bar 1\non error\nclick menu item "Start Dictation..." of menu "Edit" of menu bar 1\nend try'
       ],
       err => resolve({ started: !err })
     );

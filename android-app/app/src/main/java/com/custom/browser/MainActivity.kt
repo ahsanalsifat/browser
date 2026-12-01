@@ -743,6 +743,7 @@ fun CustomBrowserApp() {
                             onClick = {
                                 showHeaderMenu = false
                                 showFloatingNote = !showFloatingNote
+                                if (showFloatingNote) showTodoList = false
                             }
                         )
                         DropdownMenuItem(
@@ -751,6 +752,7 @@ fun CustomBrowserApp() {
                             onClick = {
                                 showHeaderMenu = false
                                 showTodoList = !showTodoList
+                                if (showTodoList) showFloatingNote = false
                             }
                         )
                         DropdownMenuItem(
@@ -971,6 +973,8 @@ fun CustomBrowserApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.BottomEnd
         ) {
@@ -1089,6 +1093,8 @@ fun CustomBrowserApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.BottomEnd
         ) {
@@ -1151,6 +1157,8 @@ fun CustomBrowserApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(12.dp),
             contentAlignment = Alignment.BottomStart
         ) {
