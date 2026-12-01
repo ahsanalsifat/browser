@@ -657,6 +657,39 @@ fun CustomBrowserApp() {
                     }
                 }
 
+                IconButton(
+                    onClick = {
+                        val googleIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            setPackage("com.google.android.googlequicksearchbox")
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
+                        }
+                        try {
+                            voiceLauncher.launch(googleIntent)
+                        } catch (_: Exception) {
+                            try {
+                                val fallbackIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
+                                }
+                                voiceLauncher.launch(fallbackIntent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Google Voice recognition not available on this device", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                ) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = "Google Voice Mode",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
                 Box {
                     IconButton(
                         onClick = { showHeaderMenu = true },

@@ -97,20 +97,7 @@
     <ul id="todo-list" class="todo-list"></ul>
   </aside>
 
-  <aside id="floating-voice" class="floating-note floating-voice" hidden>
-    <div id="floating-voice-header" class="floating-note-header">
-      <span id="voice-status">Voice to Text</span>
-      <div style="display: flex; align-items: center; gap: 2px;">
-        <button id="btn-voice-toggle" type="button" style="font-size: 11px;">Start</button>
-        <button id="btn-close-voice" type="button" title="Close voice input" aria-label="Close voice input">&times;</button>
-      </div>
-    </div>
-    <textarea id="voice-transcript" class="floating-note-text" placeholder="Click Start and speak, or use Fn twice (Mac) / Win+H (Windows) to dictate here or directly in any website box..."></textarea>
-    <div class="voice-actions">
-      <button id="btn-voice-clear" type="button">Clear</button>
-      <button id="btn-voice-insert" type="button" class="dialog-submit">Insert into Page</button>
-    </div>
-  </aside>
+  <div id="voice-toast" class="voice-toast" hidden></div>
 
   <aside id="floating-tab" class="floating-tab" hidden>
     <div id="floating-tab-header" class="floating-tab-header">

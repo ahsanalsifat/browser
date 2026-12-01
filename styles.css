@@ -890,30 +890,26 @@ webview.pull-refreshing {
   opacity: 1;
 }
 
-.floating-voice {
+#btn-voice.listening {
+  background: #ff3b30;
+  color: #fff;
+}
+
+.voice-toast {
+  position: fixed;
+  top: 58px;
   right: 16px;
-  bottom: 16px;
-  width: 310px;
-  height: 220px;
-  z-index: 908;
+  z-index: 950;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(29, 29, 31, 0.92);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
 }
 
-.voice-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-top: 1px solid rgba(120, 130, 150, 0.16);
-}
-
-.voice-actions button {
-  font-size: 12px;
-  padding: 4px 10px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .voice-actions {
-    border-top-color: rgba(255, 255, 255, 0.12);
-  }
+.voice-toast[hidden] {
+  display: none;
 }
