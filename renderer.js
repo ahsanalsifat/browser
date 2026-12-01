@@ -1166,13 +1166,18 @@ function stopVoiceMode() {
   btnVoice?.classList.remove('listening');
 }
 
-function startVoiceMode() {
+async function startVoiceMode() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    const tip = process.platform === 'darwin'
-      ? 'Press Fn twice (or Edit → Start Dictation) to dictate'
-      : 'Press Win + H to dictate directly';
-    showVoiceToast(tip, 4500);
+    if (process.platform === 'darwin') {
+      try {
+        const res = await ipcRenderer.invoke('start-native-dictation');
+        if (res?.started) return;
+      } catch {}
+      showVoiceToast('Allow Accessibility for Flow Browser in System Settings to use Mic', 4500);
+    } else {
+      showVoiceToast('Voice input is not supported here', 3500);
+    }
     return;
   }
   if (voiceListening) {
@@ -1209,9 +1214,9 @@ function startVoiceMode() {
           const res = await ipcRenderer.invoke('start-native-dictation');
           if (res?.started) return;
         } catch {}
-        showVoiceToast('Press 🎤 (F5) or Edit → Start Dictation in menu bar', 4500);
+        showVoiceToast('Allow Accessibility for Flow Browser in System Settings to use Mic', 4500);
       } else {
-        showVoiceToast('Press Win + H to dictate directly', 4500);
+        showVoiceToast('Voice input is not supported here', 3500);
       }
     } else if (err !== 'aborted') {
       showVoiceToast('Could not hear speech, try again');
