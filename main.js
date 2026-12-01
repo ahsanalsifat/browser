@@ -255,6 +255,13 @@ ipcMain.handle('save-word-doc', async (event, payload) => {
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
   try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
+  contents.on('zoom-changed', (_e, zoomDirection) => {
+    try {
+      const cur = contents.getZoomFactor();
+      const next = Math.min(2.5, Math.max(0.5, Math.round((cur + (zoomDirection === 'in' ? 0.1 : -0.1)) * 10) / 10));
+      contents.setZoomFactor(next);
+    } catch {}
+  });
   contents.setWindowOpenHandler(({ url, features }) => {
     if (!url || !/^https?:\/\//i.test(url)) return { action: 'deny' };
     // Keep OAuth / sized popup windows working natively, and open normal links as new tabs

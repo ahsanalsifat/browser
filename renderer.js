@@ -1457,7 +1457,18 @@ compactStrip.addEventListener('wheel', e => {
 }, { passive: false });
 
 let lastSwipe = 0;
+let lastWheelZoom = 0;
 window.addEventListener('wheel', e => {
+  if (e.ctrlKey || e.metaKey) {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    const now = Date.now();
+    if (now - lastWheelZoom < 40) return;
+    lastWheelZoom = now;
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (tab) setTabZoom(tab, tab.zoomFactor + (e.deltaY < 0 ? 0.1 : -0.1));
+    return;
+  }
   if (e.target && e.target.closest && e.target.closest('.compact-strip')) return;
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab || tab.swipeDisabled) return;
@@ -1465,7 +1476,7 @@ window.addEventListener('wheel', e => {
   if (now - lastSwipe < 600) return;
   const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
   if (ax > 50 && ax > ay * 2) { lastSwipe = now; e.deltaX < 0 ? goBack() : goForward(); }
-}, { passive: true });
+}, { passive: false });
 
 function setTabZoom(tab, nextZoom) {
   if (!tab) return;
