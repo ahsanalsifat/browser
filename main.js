@@ -8,6 +8,7 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('num-raster-threads', '4');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('renderer-process-limit', '16');
+app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 
@@ -177,6 +178,7 @@ ipcMain.handle('save-word-doc', async (event, payload) => {
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
   try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
+  try { contents.setBackgroundThrottling(false); } catch {}
   contents.setWindowOpenHandler(({ url, features }) => {
     if (!url || !/^https?:\/\//i.test(url)) return { action: 'deny' };
     // Keep OAuth / sized popup windows working natively, and open normal links as new tabs
@@ -231,7 +233,7 @@ app.on('web-contents-created', (_event, contents) => {
 app.whenReady().then(() => {
   const cleanUa = app.userAgentFallback
     .replace(/Electron\/[^\s]+\s?/g, '')
-    .replace(/custom-browser\/[^\s]+\s?/gi, '')
+    .replace(/(custom|flow)-browser\/[^\s]+\s?/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
   app.userAgentFallback = cleanUa;
@@ -240,14 +242,16 @@ app.whenReady().then(() => {
   browserSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*'] },
     (details, callback) => {
-      const headers = { ...details.requestHeaders };
-      if (headers['sec-ch-ua']) {
-        headers['sec-ch-ua'] = headers['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
+      const headers = details.requestHeaders;
+      const ua = headers['sec-ch-ua'] || headers['Sec-CH-UA'];
+      if (ua && /Electron/i.test(ua)) {
+        const updated = { ...headers };
+        if (updated['sec-ch-ua']) updated['sec-ch-ua'] = updated['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
+        if (updated['Sec-CH-UA']) updated['Sec-CH-UA'] = updated['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
+        callback({ requestHeaders: updated });
+        return;
       }
-      if (headers['Sec-CH-UA']) {
-        headers['Sec-CH-UA'] = headers['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
-      }
-      callback({ requestHeaders: headers });
+      callback({});
     }
   );
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));

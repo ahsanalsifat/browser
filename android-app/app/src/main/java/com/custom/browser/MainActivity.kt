@@ -65,6 +65,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
@@ -72,9 +73,11 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -181,6 +184,31 @@ fun CustomBrowserApp() {
     val notePrefs = remember { context.getSharedPreferences("cb_floating_note_prefs", Context.MODE_PRIVATE) }
     var showFloatingNote by remember { mutableStateOf(false) }
     var floatingNoteText by remember { mutableStateOf(notePrefs.getString("note_text", "") ?: "") }
+    var showTodoList by remember { mutableStateOf(false) }
+    var todoDraft by remember { mutableStateOf("") }
+    val todoItems = remember {
+        mutableStateListOf<Pair<String, Boolean>>().apply {
+            try {
+                val arr = JSONArray(notePrefs.getString("todo_list_v1", "[]") ?: "[]")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val text = obj.optString("text").trim()
+                    if (text.isNotEmpty()) add(text to obj.optBoolean("done", false))
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+    fun saveTodoItems() {
+        val arr = JSONArray()
+        todoItems.forEach { (text, done) ->
+            arr.put(JSONObject().apply {
+                put("text", text)
+                put("done", done)
+            })
+        }
+        notePrefs.edit().putString("todo_list_v1", arr.toString()).apply()
+    }
     var showFloatingTab by remember { mutableStateOf(false) }
     var showHeaderMenu by remember { mutableStateOf(false) }
     var keepAwake by remember { mutableStateOf(false) }
@@ -623,6 +651,14 @@ fun CustomBrowserApp() {
                             }
                         )
                         DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (showTodoList) "Hide To-Do List" else "To-Do List") },
+                            onClick = {
+                                showHeaderMenu = false
+                                showTodoList = !showTodoList
+                            }
+                        )
+                        DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             text = { Text(if (showFloatingTab) "Hide Floating Tab" else "Floating Tab") },
                             onClick = {
@@ -704,16 +740,6 @@ fun CustomBrowserApp() {
         val rightTab = tabs.firstOrNull { it.id == activeTabId && it.pane == PaneSide.RIGHT }
             ?: tabs.firstOrNull { it.id == lastRightTabId && it.pane == PaneSide.RIGHT }
             ?: tabs.firstOrNull { it.pane == PaneSide.RIGHT }
-
-        LaunchedEffect(leftTab.id, rightTab?.id, splitMode, webViews.size) {
-            val visibleIds = buildSet {
-                add(leftTab.id)
-                if (splitMode && rightTab != null) add(rightTab.id)
-            }
-            webViews.forEach { (id, wv) ->
-                if (id in visibleIds) wv.onResume() else wv.onPause()
-            }
-        }
 
         val useSideBySide = configuration.screenWidthDp >= 600
 
@@ -805,6 +831,124 @@ fun CustomBrowserApp() {
                     },
                     onActivatePane = { activateTab(rightTab.id) }
                 )
+            }
+        }
+    }
+
+    // Floating To-Do List overlay
+    if (showTodoList) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                modifier = Modifier.width(300.dp)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "To-Do List",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    val hasDone = todoItems.any { it.second }
+                                    if (hasDone) todoItems.removeAll { it.second } else todoItems.clear()
+                                    saveTodoItems()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text("Clear", fontSize = 11.5.sp)
+                            }
+                            IconButton(
+                                onClick = { showTodoList = false },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close to-do list", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = todoDraft,
+                            onValueChange = { todoDraft = it },
+                            placeholder = { Text("Add a task (e.g. search x)...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                val text = todoDraft.trim()
+                                if (text.isNotEmpty()) {
+                                    todoItems.add(0, text to false)
+                                    saveTodoItems()
+                                    todoDraft = ""
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text("Add", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    todoItems.forEachIndexed { index, (text, done) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = done,
+                                onCheckedChange = { checked ->
+                                    todoItems[index] = text to checked
+                                    saveTodoItems()
+                                }
+                            )
+                            Text(
+                                text = text,
+                                fontSize = 13.sp,
+                                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    showTodoList = false
+                                    createTab(normalizeUrl(text), activePane)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = "Search in new tab", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    todoItems.removeAt(index)
+                                    saveTodoItems()
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Delete task", modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }

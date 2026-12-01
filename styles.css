@@ -317,12 +317,10 @@ button.active {
   overflow-y: auto;
   padding: 6px;
   color: #1d1d1f;
-  background: rgba(250, 251, 255, 0.94);
+  background: rgba(250, 251, 255, 0.98);
   border: 1px solid rgba(120, 130, 150, 0.2);
   border-radius: 12px;
   box-shadow: 0 10px 28px rgba(24, 35, 55, 0.2);
-  backdrop-filter: saturate(180%) blur(22px);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
   -webkit-app-region: no-drag;
 }
 
@@ -412,9 +410,7 @@ button.active {
   width: 220px;
   padding: 5px;
   color: #1d1d1f;
-  background: rgba(250, 251, 255, 0.92);
-  backdrop-filter: saturate(180%) blur(22px);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  background: rgba(250, 251, 255, 0.98);
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 9px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
@@ -473,13 +469,19 @@ button.active {
 }
 
 webview {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: none;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
 }
 
 webview.active {
-  display: flex;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 @keyframes history-back-in {
@@ -599,12 +601,10 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: rgba(250, 251, 255, 0.94);
+  background: rgba(250, 251, 255, 0.98);
   border: 1px solid rgba(120, 130, 150, 0.25);
   border-radius: 14px;
   box-shadow: 0 12px 32px rgba(24, 35, 55, 0.22);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 
 .floating-note[hidden] {
@@ -715,10 +715,15 @@ webview.navigate-forward { animation: history-forward-in 220ms cubic-bezier(0.2,
 }
 
 .floating-tab-webview {
+  position: static;
+  inset: auto;
   flex: 1;
   width: 100%;
   height: 100%;
   display: flex;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: auto;
 }
 
 .viewport {
@@ -797,4 +802,90 @@ webview.pull-refreshing {
     color: #f5f5f7;
     background: rgba(255, 255, 255, 0.12);
   }
+  .todo-form {
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+  }
+  #todo-input {
+    color: #f5f5f7;
+    background: #1c1c1e;
+    border-color: #545458;
+  }
+  .todo-item {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.floating-todo {
+  right: 16px;
+  bottom: 16px;
+  width: 300px;
+  height: 300px;
+  z-index: 905;
+}
+
+.todo-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid rgba(120, 130, 150, 0.16);
+}
+
+#todo-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(120, 130, 150, 0.3);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #1d1d1f;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.todo-add-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #007aff;
+  color: #fff;
+  border-radius: 8px;
+}
+
+.todo-list {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  padding: 4px 8px;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(120, 130, 150, 0.12);
+  font-size: 13px;
+}
+
+.todo-item.done .todo-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.todo-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.todo-action-btn {
+  padding: 2px 5px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.todo-action-btn:hover {
+  opacity: 1;
 }

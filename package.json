@@ -1,7 +1,7 @@
 {
-  "name": "custom-browser",
+  "name": "flow-browser",
   "version": "1.0.60",
-  "description": "A clean, fast custom web browser with split-screen and tab renaming",
+  "description": "A clean, fast web browser with split-screen, floating tools, and tab management",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -10,7 +10,7 @@
   },
   "build": {
     "appId": "com.custom.browser",
-    "productName": "Custom Browser",
+    "productName": "Flow Browser",
     "icon": "assets/icon.png",
     "publish": [
       {

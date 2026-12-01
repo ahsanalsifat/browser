@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <title>Custom Browser</title>
+  <title>Flow Browser</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -22,6 +22,7 @@
       <button id="btn-new-tab" title="New Tab">+</button>
       <button id="btn-split" title="Toggle Split View">&#9707;</button>
       <button id="btn-note" title="Floating Note">&#9998;</button>
+      <button id="btn-todo" title="To-Do List">&#9745;</button>
       <button id="btn-float-tab" title="Floating Tab">&#10697;</button>
       <button id="btn-awake" title="Awake (Keep Screen On)">&#9728;</button>
     </div>
@@ -80,6 +81,21 @@
     <textarea id="floating-note-text" class="floating-note-text" placeholder="Write a quick note..."></textarea>
   </aside>
 
+  <aside id="floating-todo" class="floating-note floating-todo" hidden>
+    <div id="floating-todo-header" class="floating-note-header">
+      <span>To-Do List</span>
+      <div style="display: flex; align-items: center; gap: 2px;">
+        <button id="btn-clear-todo" type="button" title="Clear completed or all" style="font-size: 11px; opacity: 0.75;">Clear</button>
+        <button id="btn-close-todo" type="button" title="Close to-do list" aria-label="Close to-do list">&times;</button>
+      </div>
+    </div>
+    <form id="todo-form" class="todo-form">
+      <input id="todo-input" type="text" placeholder="Add a task (e.g. search x)..." autocomplete="off" />
+      <button type="submit" class="todo-add-btn">Add</button>
+    </form>
+    <ul id="todo-list" class="todo-list"></ul>
+  </aside>
+
   <aside id="floating-tab" class="floating-tab" hidden>
     <div id="floating-tab-header" class="floating-tab-header">
       <button id="btn-float-scope" class="float-scope-btn" type="button" title="Switch between All Tabs and This Tab">All Tabs</button>
@@ -93,7 +109,7 @@
     <form id="floating-tab-form" class="floating-tab-form">
       <input id="floating-tab-url" type="text" placeholder="Search or enter URL..." autocomplete="off" />
     </form>
-    <webview id="floating-tab-webview" class="floating-tab-webview" partition="persist:browser" webpreferences="backgroundThrottling=no" allowpopups></webview>
+    <webview id="floating-tab-webview" class="floating-tab-webview" partition="persist:browser" webpreferences="spellcheck=no,backgroundThrottling=no" allowpopups></webview>
   </aside>
 
   <script src="renderer.js"></script>

@@ -375,6 +375,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   webview.dataset.tabId = id;
   webview.setAttribute('allowpopups', '');
   webview.setAttribute('partition', 'persist:browser');
+  webview.setAttribute('webpreferences', 'spellcheck=no,backgroundThrottling=no');
 
   const targetPane = pane === 'right' ? paneRight : paneLeft;
   targetPane.appendChild(webview);
@@ -385,7 +386,9 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   };
 
   webview.addEventListener('dom-ready', () => {
-    try { webview.setZoomFactor(tab.zoomFactor); } catch {}
+    if (tab.zoomFactor !== 1) {
+      try { webview.setZoomFactor(tab.zoomFactor); } catch {}
+    }
   });
 
   webview.addEventListener('console-message', (e) => {
@@ -494,7 +497,7 @@ function activateTab(id) {
   renderTabs();
   syncFloatingTabVisibility();
   const activeEl = compactStrip.querySelector('.compact-tab.active');
-  if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  if (activeEl) activeEl.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
   if (tab.url.split('?')[0] === START_PAGE_URL) {
     requestAnimationFrame(() => {
       if (!document.querySelector('dialog[open]') && !floatingNote?.contains(document.activeElement)) {
@@ -944,6 +947,127 @@ if (floatingNote && floatingNoteHeader) {
   floatingNoteHeader.addEventListener('pointerup', () => { dragging = false; });
 }
 
+const TODO_LIST_KEY = 'cb_todo_list_v1';
+const btnTodo = document.getElementById('btn-todo');
+const floatingTodo = document.getElementById('floating-todo');
+const floatingTodoHeader = document.getElementById('floating-todo-header');
+const btnClearTodo = document.getElementById('btn-clear-todo');
+const btnCloseTodo = document.getElementById('btn-close-todo');
+const todoForm = document.getElementById('todo-form');
+const todoInput = document.getElementById('todo-input');
+const todoListEl = document.getElementById('todo-list');
+
+let todoItems = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TODO_LIST_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+})();
+
+function saveTodoItems() {
+  try { localStorage.setItem(TODO_LIST_KEY, JSON.stringify(todoItems)); } catch {}
+}
+
+function renderTodoList() {
+  if (!todoListEl) return;
+  todoListEl.replaceChildren();
+  todoItems.forEach((item, index) => {
+    const li = document.createElement('li');
+    li.className = 'todo-item' + (item.done ? ' done' : '');
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = Boolean(item.done);
+    cb.addEventListener('change', () => {
+      todoItems[index].done = cb.checked;
+      saveTodoItems();
+      renderTodoList();
+    });
+
+    const span = document.createElement('span');
+    span.className = 'todo-text';
+    span.textContent = item.text;
+
+    const searchBtn = document.createElement('button');
+    searchBtn.type = 'button';
+    searchBtn.className = 'todo-action-btn';
+    searchBtn.textContent = '🔍';
+    searchBtn.title = 'Search in new tab';
+    searchBtn.addEventListener('click', () => {
+      createTab(normalizeUrl(item.text), activePane);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'todo-action-btn';
+    delBtn.textContent = '×';
+    delBtn.title = 'Delete';
+    delBtn.addEventListener('click', () => {
+      todoItems.splice(index, 1);
+      saveTodoItems();
+      renderTodoList();
+    });
+
+    li.append(cb, span, searchBtn, delBtn);
+    todoListEl.appendChild(li);
+  });
+}
+
+function toggleFloatingTodo(forceOpen) {
+  if (!floatingTodo) return;
+  const show = typeof forceOpen === 'boolean' ? forceOpen : floatingTodo.hidden;
+  floatingTodo.hidden = !show;
+  btnTodo?.classList.toggle('active', show);
+  if (show) todoInput?.focus();
+}
+
+renderTodoList();
+btnTodo?.addEventListener('click', () => toggleFloatingTodo());
+btnCloseTodo?.addEventListener('click', () => toggleFloatingTodo(false));
+btnClearTodo?.addEventListener('click', () => {
+  const hasDone = todoItems.some(item => item.done);
+  todoItems = hasDone ? todoItems.filter(item => !item.done) : [];
+  saveTodoItems();
+  renderTodoList();
+});
+
+todoForm?.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = todoInput?.value.trim();
+  if (!text) return;
+  todoItems.unshift({ id: Date.now(), text, done: false });
+  saveTodoItems();
+  renderTodoList();
+  todoInput.value = '';
+  todoInput.focus();
+});
+
+if (floatingTodo && floatingTodoHeader) {
+  let dragging = false;
+  let offsetX = 0;
+  let offsetY = 0;
+  floatingTodoHeader.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    dragging = true;
+    const rect = floatingTodo.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    floatingTodoHeader.setPointerCapture(e.pointerId);
+  });
+  floatingTodoHeader.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const left = Math.max(8, Math.min(window.innerWidth - floatingTodo.offsetWidth - 8, e.clientX - offsetX));
+    const top = Math.max(56, Math.min(window.innerHeight - floatingTodo.offsetHeight - 8, e.clientY - offsetY));
+    floatingTodo.style.left = left + 'px';
+    floatingTodo.style.top = top + 'px';
+    floatingTodo.style.right = 'auto';
+    floatingTodo.style.bottom = 'auto';
+  });
+  floatingTodoHeader.addEventListener('pointerup', () => { dragging = false; });
+}
+
 btnAwake?.addEventListener('click', async () => {
   awakeEnabled = !awakeEnabled;
   btnAwake.classList.toggle('active', awakeEnabled);
@@ -1150,6 +1274,7 @@ window.addEventListener('keydown', e => {
     document.activeElement !== activeUrlInput &&
     !document.querySelector('dialog[open]') &&
     !floatingNote?.contains(document.activeElement) &&
+    !floatingTodo?.contains(document.activeElement) &&
     !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   ) {
     activeUrlInput.focus();
@@ -1161,6 +1286,7 @@ window.addEventListener('keydown', e => {
     !document.querySelector('dialog[open]') &&
     urlSuggestions.hidden &&
     !floatingNote?.contains(document.activeElement) &&
+    !floatingTodo?.contains(document.activeElement) &&
     !floatingTab?.contains(document.activeElement) &&
     (!['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) ||
       (document.activeElement === activeUrlInput && !activeUrlInput.value))
