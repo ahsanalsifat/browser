@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, session, powerSaveBlocker, Menu, clipboard, powerMonitor, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -116,6 +117,20 @@ ipcMain.handle('set-awake', (_event, enabled) => {
   }
   awakeBlockerId = null;
   return false;
+});
+
+ipcMain.handle('start-native-dictation', () => {
+  if (process.platform !== 'darwin') return { started: false };
+  return new Promise(resolve => {
+    execFile(
+      'osascript',
+      [
+        '-e',
+        'tell application "System Events" to tell process "Flow Browser" to click menu item "Start Dictation…" of menu "Edit" of menu bar 1'
+      ],
+      err => resolve({ started: !err })
+    );
+  });
 });
 
 app.on('before-quit', () => {

@@ -1194,17 +1194,22 @@ function startVoiceMode() {
       showVoiceToast(ok ? `Typed: "${spoken}"` : 'Select a text box on the page first');
     }
   };
-  rec.onerror = (event) => {
+  rec.onerror = async (event) => {
     const err = event?.error || '';
+    stopVoiceMode();
     if (err === 'network' || err === 'service-not-allowed' || err === 'not-allowed') {
-      const tip = process.platform === 'darwin'
-        ? 'Google Speech API key missing in Electron — press Fn twice to dictate'
-        : 'Google Speech API key missing in Electron — press Win + H to dictate';
-      showVoiceToast(tip, 5000);
+      if (process.platform === 'darwin') {
+        try {
+          const res = await ipcRenderer.invoke('start-native-dictation');
+          if (res?.started) return;
+        } catch {}
+        showVoiceToast('Press 🎤 (F5) or Edit → Start Dictation in menu bar', 4500);
+      } else {
+        showVoiceToast('Press Win + H to dictate directly', 4500);
+      }
     } else if (err !== 'aborted') {
       showVoiceToast('Could not hear speech, try again');
     }
-    stopVoiceMode();
   };
   rec.onend = () => stopVoiceMode();
   voiceRecognition = rec;
