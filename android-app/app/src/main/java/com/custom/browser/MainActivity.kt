@@ -296,11 +296,16 @@ fun CustomBrowserApp() {
         if (idx >= 0) tabs[idx] = transform(tabs[idx])
     }
 
+    val recentTabIds = remember { mutableStateListOf("tab-1") }
+
     fun activateTab(id: String) {
         val tab = tabs.find { it.id == id } ?: return
         activeTabId = id
         activePane = tab.pane
         if (tab.pane == PaneSide.LEFT) lastLeftTabId = id else lastRightTabId = id
+        recentTabIds.remove(id)
+        recentTabIds.add(0, id)
+        while (recentTabIds.size > 3) recentTabIds.removeAt(recentTabIds.lastIndex)
         isEditingUrl = false
         val nextText = if (tab.url == HOME_URL) "" else tab.url
         urlDraft = TextFieldValue(nextText, TextRange(0, nextText.length))
@@ -855,6 +860,17 @@ fun CustomBrowserApp() {
         val rightTab = tabs.firstOrNull { it.id == activeTabId && it.pane == PaneSide.RIGHT }
             ?: tabs.firstOrNull { it.id == lastRightTabId && it.pane == PaneSide.RIGHT }
             ?: tabs.firstOrNull { it.pane == PaneSide.RIGHT }
+
+        LaunchedEffect(leftTab.id, rightTab?.id, splitMode, webViews.size, recentTabIds.size) {
+            val liveIds = buildSet {
+                add(leftTab.id)
+                if (splitMode && rightTab != null) add(rightTab.id)
+                addAll(recentTabIds.take(3))
+            }
+            webViews.forEach { (id, wv) ->
+                if (id in liveIds) wv.onResume() else wv.onPause()
+            }
+        }
 
         val useSideBySide = configuration.screenWidthDp >= 600
 

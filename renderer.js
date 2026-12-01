@@ -485,6 +485,8 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   activateTab(id);
 }
 
+let recentTabIds = [];
+
 /* ── activate tab ─────────────────────────────────────── */
 function activateTab(id) {
   const tab = tabs.find(t => t.id === id);
@@ -492,6 +494,8 @@ function activateTab(id) {
   activeTabId = id;
   activePane  = tab.pane;
   lastActiveTabByPane[tab.pane] = id;
+  recentTabIds = [id, ...recentTabIds.filter(tid => tid !== id && tabs.some(t => t.id === tid))].slice(0, 3);
+  const warmSet = new Set(recentTabIds);
   paneLeft .classList.toggle('active-pane', activePane === 'left');
   paneRight.classList.toggle('active-pane', activePane === 'right');
   if (!splitMode) {
@@ -503,8 +507,10 @@ function activateTab(id) {
   }
 
   tabs.forEach(t => {
-    if (t.pane === tab.pane)
+    if (t.pane === tab.pane) {
       t.webview.classList.toggle('active', t.id === id);
+      t.webview.classList.toggle('warm', t.id !== id && warmSet.has(t.id));
+    }
   });
 
   renderTabs();

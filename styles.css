@@ -101,7 +101,7 @@ button.active {
   z-index: 1;
   flex: 0 1 180px;
   width: 180px;
-  min-width: 110px;
+  min-width: 84px;
   max-width: 220px;
   height: 30px;
   display: flex;
@@ -469,6 +469,11 @@ button.active {
 }
 
 webview {
+  display: none;
+}
+
+webview.warm {
+  display: flex;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -479,6 +484,11 @@ webview {
 }
 
 webview.active {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   visibility: visible;
   pointer-events: auto;
   z-index: 1;
