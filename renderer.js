@@ -1087,12 +1087,43 @@ if (floatingTodo && floatingTodoHeader) {
   floatingTodoHeader.addEventListener('pointerup', () => { dragging = false; });
 }
 
+const GEMINI_KEY_STORAGE = 'cb_gemini_api_key_v1';
 const btnVoice = document.getElementById('btn-voice');
 const voiceToast = document.getElementById('voice-toast');
+const geminiKeyDialog = document.getElementById('gemini-key-dialog');
+const geminiKeyForm = document.getElementById('gemini-key-form');
+const geminiKeyInput = document.getElementById('gemini-key-input');
+const cancelGeminiKey = document.getElementById('cancel-gemini-key');
 
-let voiceRecognition = null;
+let mediaRecorder = null;
+let voiceStream = null;
+let voiceChunks = [];
 let voiceListening = false;
 let voiceToastTimer = null;
+
+function getGeminiApiKey() {
+  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim(); } catch { return ''; }
+}
+
+function showGeminiKeyDialog() {
+  if (!geminiKeyDialog) return;
+  if (geminiKeyInput) geminiKeyInput.value = getGeminiApiKey();
+  if (!geminiKeyDialog.open) geminiKeyDialog.showModal();
+  geminiKeyInput?.focus();
+}
+
+cancelGeminiKey?.addEventListener('click', () => {
+  geminiKeyDialog?.close();
+});
+
+geminiKeyForm?.addEventListener('submit', event => {
+  event.preventDefault();
+  const key = geminiKeyInput?.value.trim() || '';
+  if (!key) return;
+  try { localStorage.setItem(GEMINI_KEY_STORAGE, key); } catch {}
+  geminiKeyDialog?.close();
+  showVoiceToast('Gemini key saved — click 🎤 to speak');
+});
 
 function showVoiceToast(message, duration = 3500) {
   if (!voiceToast) return;
@@ -1157,83 +1188,96 @@ async function insertTextIntoActiveTab(text) {
   }
 }
 
-function stopVoiceMode() {
-  if (voiceRecognition) {
-    try { voiceRecognition.stop(); } catch {}
-    voiceRecognition = null;
+function cleanupVoiceStream() {
+  if (voiceStream) {
+    voiceStream.getTracks().forEach(t => t.stop());
+    voiceStream = null;
   }
+  mediaRecorder = null;
   voiceListening = false;
   btnVoice?.classList.remove('listening');
 }
 
-async function startVoiceMode() {
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
-    if (process.platform === 'darwin') {
-      try {
-        const res = await ipcRenderer.invoke('start-native-dictation');
-        if (res?.started) return;
-      } catch {}
-      showVoiceToast('Allow Accessibility for Flow Browser in System Settings to use Mic', 4500);
-    } else {
-      showVoiceToast('Voice input is not supported here', 3500);
-    }
-    return;
-  }
-  if (voiceListening) {
-    stopVoiceMode();
-    return;
-  }
-  const rec = new SpeechRec();
-  rec.continuous = false;
-  rec.interimResults = false;
-  rec.lang = navigator.language || 'en-US';
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      const comma = dataUrl.indexOf(',');
+      resolve(comma >= 0 ? dataUrl.slice(comma + 1) : '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
 
-  rec.onstart = () => {
+async function startVoiceMode() {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    showGeminiKeyDialog();
+    return;
+  }
+  if (voiceListening && mediaRecorder) {
+    try { mediaRecorder.stop(); } catch { cleanupVoiceStream(); }
+    return;
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceChunks = [];
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus'
+      : 'audio/webm';
+    mediaRecorder = new MediaRecorder(voiceStream, { mimeType });
+    mediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) voiceChunks.push(e.data);
+    };
+    mediaRecorder.onstop = async () => {
+      const recordedMime = mediaRecorder?.mimeType || mimeType;
+      const blob = new Blob(voiceChunks, { type: recordedMime });
+      cleanupVoiceStream();
+      if (!blob.size) {
+        showVoiceToast('No audio recorded');
+        return;
+      }
+      showVoiceToast('Transcribing with Gemini...', 15000);
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const res = await ipcRenderer.invoke('gemini-transcribe', {
+          apiKey,
+          audioBase64,
+          mimeType: recordedMime
+        });
+        if (!res?.ok) {
+          showVoiceToast(`Gemini error: ${res?.error || 'Check API key'}`, 4500);
+          return;
+        }
+        const spoken = (res.text || '').trim();
+        if (!spoken) {
+          showVoiceToast('No speech detected');
+          return;
+        }
+        const ok = await insertTextIntoActiveTab(spoken + ' ');
+        showVoiceToast(ok ? `Typed: "${spoken}"` : 'Select a text box on the page first');
+      } catch {
+        showVoiceToast('Transcription failed');
+      }
+    };
+    mediaRecorder.start();
     voiceListening = true;
     btnVoice?.classList.add('listening');
-    showVoiceToast('Listening... speak now', 8000);
-  };
-  rec.onresult = async (event) => {
-    let spoken = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      if (event.results[i].isFinal) spoken += event.results[i][0]?.transcript || '';
-    }
-    spoken = spoken.trim();
-    if (spoken) {
-      const ok = await insertTextIntoActiveTab(spoken + ' ');
-      showVoiceToast(ok ? `Typed: "${spoken}"` : 'Select a text box on the page first');
-    }
-  };
-  rec.onerror = async (event) => {
-    const err = event?.error || '';
-    stopVoiceMode();
-    if (err === 'network' || err === 'service-not-allowed' || err === 'not-allowed') {
-      if (process.platform === 'darwin') {
-        try {
-          const res = await ipcRenderer.invoke('start-native-dictation');
-          if (res?.started) return;
-        } catch {}
-        showVoiceToast('Allow Accessibility for Flow Browser in System Settings to use Mic', 4500);
-      } else {
-        showVoiceToast('Voice input is not supported here', 3500);
-      }
-    } else if (err !== 'aborted') {
-      showVoiceToast('Could not hear speech, try again');
-    }
-  };
-  rec.onend = () => stopVoiceMode();
-  voiceRecognition = rec;
-  try {
-    rec.start();
+    showVoiceToast('Listening... click 🎤 to stop', 60000);
   } catch {
-    stopVoiceMode();
-    showVoiceToast('Could not start microphone');
+    cleanupVoiceStream();
+    showVoiceToast('Microphone permission denied');
   }
 }
 
 btnVoice?.addEventListener('pointerdown', e => e.preventDefault());
 btnVoice?.addEventListener('click', () => startVoiceMode());
+btnVoice?.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  showGeminiKeyDialog();
+});
 
 btnAwake?.addEventListener('click', async () => {
   awakeEnabled = !awakeEnabled;

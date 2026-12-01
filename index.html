@@ -63,6 +63,20 @@
     </div>
   </dialog>
 
+  <dialog id="gemini-key-dialog" class="add-link-dialog">
+    <form id="gemini-key-form">
+      <h2>Gemini Voice Setup</h2>
+      <p style="margin-bottom: 12px; font-size: 13px; line-height: 1.4; opacity: 0.85;">
+        Enter your free Gemini API key once (saved locally) to use 1-click Voice Typing on Mac &amp; Windows.
+      </p>
+      <input id="gemini-key-input" type="password" placeholder="AIza..." required />
+      <div class="dialog-actions">
+        <button id="cancel-gemini-key" type="button">Cancel</button>
+        <button class="dialog-submit" type="submit">Save Key</button>
+      </div>
+    </form>
+  </dialog>
+
   <main id="viewport" class="viewport">
     <div id="pull-refresh-indicator" class="pull-refresh-indicator" hidden>
       <span class="pull-refresh-spinner">&#8635;</span>

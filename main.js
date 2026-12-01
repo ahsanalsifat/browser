@@ -107,17 +107,82 @@ ipcMain.handle('set-awake', (_event, enabled) => {
   return false;
 });
 
-ipcMain.handle('start-native-dictation', () => {
-  if (process.platform !== 'darwin') return { started: false };
+ipcMain.handle('gemini-transcribe', (_event, payload) => {
+  const apiKey = String(payload?.apiKey || '').trim();
+  const audioBase64 = String(payload?.audioBase64 || '');
+  const mimeType = String(payload?.mimeType || 'audio/webm').split(';')[0] || 'audio/webm';
+  if (!apiKey || !audioBase64) {
+    return Promise.resolve({ ok: false, error: 'Missing API key or audio' });
+  }
+
+  const body = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          {
+            text: 'Transcribe the spoken audio verbatim into plain text. Return only the exact spoken words with normal punctuation, and nothing else. If there is no speech, return an empty string.'
+          },
+          {
+            inlineData: {
+              mimeType,
+              data: audioBase64
+            }
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0
+    }
+  });
+
   return new Promise(resolve => {
-    execFile(
-      'osascript',
-      [
-        '-e',
-        'tell application "System Events" to tell process "Flow Browser" to try\nclick menu item "Start Dictation…" of menu "Edit" of menu bar 1\non error\nclick menu item "Start Dictation..." of menu "Edit" of menu bar 1\nend try'
-      ],
-      err => resolve({ started: !err })
+    let done = false;
+    const finish = res => {
+      if (done) return;
+      done = true;
+      resolve(res);
+    };
+
+    const req = https.request(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body)
+        }
+      },
+      res => {
+        let raw = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { raw += chunk; });
+        res.on('end', () => {
+          try {
+            const json = JSON.parse(raw);
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+              finish({ ok: false, error: json?.error?.message || `HTTP ${res.statusCode}` });
+              return;
+            }
+            const text = (json?.candidates?.[0]?.content?.parts || [])
+              .map(p => p.text || '')
+              .join('')
+              .trim();
+            finish({ ok: true, text });
+          } catch {
+            finish({ ok: false, error: 'Invalid response from Gemini' });
+          }
+        });
+      }
     );
+
+    req.setTimeout(25000, () => {
+      req.destroy(new Error('Request timed out'));
+      finish({ ok: false, error: 'Gemini request timed out' });
+    });
+    req.on('error', err => finish({ ok: false, error: err?.message || 'Network error' }));
+    req.write(body);
+    req.end();
   });
 });
 
@@ -265,6 +330,7 @@ app.whenReady().then(() => {
       callback({});
     }
   );
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   createWindow();
   powerMonitor.on('resume', () => {
