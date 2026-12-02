@@ -1,5 +1,6 @@
 package com.custom.browser
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
@@ -8,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -15,7 +17,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +37,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -250,54 +255,200 @@ fun CustomBrowserApp() {
 
     val activeTab = tabs.find { it.id == activeTabId } ?: tabs.first()
     val tabListState = rememberLazyListState()
-    val voiceLauncher = rememberLauncherForActivityResult(
+    var isVoiceListening by remember { mutableStateOf(false) }
+    var blinkOn by remember { mutableStateOf(true) }
+    LaunchedEffect(isVoiceListening) {
+        if (!isVoiceListening) {
+            blinkOn = true
+        } else {
+            while (true) {
+                blinkOn = !blinkOn
+                delay(420L)
+            }
+        }
+    }
+
+    fun insertSpokenIntoWebView(wv: WebView, spoken: String) {
+        wv.requestFocus()
+        val jsArg = JSONObject.quote("$spoken ")
+        wv.evaluateJavascript(
+            """(function(text){
+                function isVisible(node) {
+                    if (!node || !node.getClientRects) return false;
+                    var r = node.getClientRects();
+                    if (!r || !r.length) return false;
+                    var s = window.getComputedStyle(node);
+                    return s.visibility !== 'hidden' && s.display !== 'none';
+                }
+                function isEditable(node) {
+                    if (!node || node.disabled || node.readOnly) return false;
+                    if (node.isContentEditable) return true;
+                    if (node.tagName === 'TEXTAREA') return true;
+                    if (node.tagName === 'INPUT') {
+                        var t = (node.type || 'text').toLowerCase();
+                        return ['text', 'search', 'url', 'email', 'tel', ''].indexOf(t) >= 0;
+                    }
+                    return false;
+                }
+                var el = document.activeElement;
+                while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+                if (!isEditable(el)) {
+                    var list = document.querySelectorAll('#prompt-textarea, input[name="search_query"], input[name="q"], textarea, [contenteditable="true"], input[type="search"], input[type="text"], input:not([type])');
+                    el = null;
+                    for (var i = 0; i < list.length; i++) {
+                        if (isEditable(list[i]) && isVisible(list[i])) { el = list[i]; break; }
+                    }
+                }
+                if (!el) return false;
+                el.focus();
+                if (el.isContentEditable) {
+                    document.execCommand('insertText', false, text);
+                    el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+                    return true;
+                }
+                if ('value' in el) {
+                    var s = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+                    var e = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+                    var nextVal = el.value.slice(0, s) + text + el.value.slice(e);
+                    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                    var setter = Object.getOwnPropertyDescriptor(proto, 'value') && Object.getOwnPropertyDescriptor(proto, 'value').set;
+                    if (setter) setter.call(el, nextVal); else el.value = nextVal;
+                    if (typeof el.setSelectionRange === 'function') el.setSelectionRange(s + text.length, s + text.length);
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    return true;
+                }
+                return false;
+            })($jsArg)"""
+        ) { res ->
+            if (res != "true") {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Voice Text", spoken))
+                Toast.makeText(context, "Select a text box first (copied: $spoken)", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun insertSpokenText(spoken: String) {
+        val clean = spoken.trim()
+        if (clean.isEmpty()) return
+        val floatingVisible = showFloatingTab && (floatingTabAllTabs || floatingTabOwnerId == activeTabId)
+        when {
+            isEditingUrl -> {
+                val next = if (urlDraft.text.isEmpty()) clean else "${urlDraft.text.trimEnd()} $clean"
+                urlDraft = TextFieldValue(next, TextRange(next.length))
+            }
+            showTodoList -> {
+                todoDraft = if (todoDraft.isEmpty()) clean else "${todoDraft.trimEnd()} $clean"
+            }
+            showFloatingNote -> {
+                val next = if (floatingNoteText.isEmpty()) clean else "${floatingNoteText.trimEnd()} $clean"
+                floatingNoteText = next
+                notePrefs.edit().putString("note_text", next).apply()
+            }
+            floatingVisible && floatingWebView != null -> {
+                floatingWebView?.let { insertSpokenIntoWebView(it, clean) }
+            }
+            activeTab.url != HOME_URL && webViews[activeTab.id] != null -> {
+                webViews[activeTab.id]?.let { insertSpokenIntoWebView(it, clean) }
+            }
+            else -> {
+                urlDraft = TextFieldValue(clean, TextRange(clean.length))
+                isEditingUrl = true
+            }
+        }
+    }
+
+    val speechRecognizer = remember {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        } else null
+    }
+
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { isVoiceListening = true }
+            override fun onBeginningOfSpeech() { isVoiceListening = true }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { isVoiceListening = false }
+            override fun onError(error: Int) {
+                isVoiceListening = false
+                if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    Toast.makeText(context, "Could not recognize speech", Toast.LENGTH_SHORT).show()
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                isVoiceListening = false
+                val spoken = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    insertSpokenText(spoken)
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose {
+            speechRecognizer?.destroy()
+        }
+    }
+
+    val fallbackVoiceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        isVoiceListening = false
         if (result.resultCode == Activity.RESULT_OK) {
             val spoken = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrEmpty()) {
-                val wv = webViews[activeTab.id]
-                if (activeTab.url != HOME_URL && wv != null) {
-                    val jsArg = JSONObject.quote("$spoken ")
-                    wv.evaluateJavascript(
-                        """(function(text){
-                            var el = document.activeElement;
-                            while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
-                            if (!el || el === document.body || el === document.documentElement) {
-                                el = document.querySelector('#prompt-textarea, textarea:not([disabled]), [contenteditable="true"], input[type="text"]:not([disabled]), input[type="search"]:not([disabled])');
-                            }
-                            if (!el) return false;
-                            el.focus();
-                            if (el.isContentEditable) {
-                                document.execCommand('insertText', false, text);
-                                el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
-                                return true;
-                            }
-                            if ('value' in el) {
-                                var s = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
-                                var e = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
-                                el.value = el.value.slice(0, s) + text + el.value.slice(e);
-                                el.dispatchEvent(new Event('input', { bubbles: true }));
-                                el.dispatchEvent(new Event('change', { bubbles: true }));
-                                return true;
-                            }
-                            return false;
-                        })($jsArg)"""
-                    ) { res ->
-                        if (res != "true") {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Voice Text", spoken))
-                            Toast.makeText(context, "Copied: $spoken", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                } else {
-                    urlDraft = TextFieldValue(spoken, TextRange(spoken.length))
-                    isEditingUrl = true
-                }
+            if (!spoken.isNullOrBlank()) insertSpokenText(spoken)
+        }
+    }
+
+    fun beginSpeechRecognition() {
+        val sr = speechRecognizer
+        if (sr != null) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
+            isVoiceListening = true
+            sr.startListening(intent)
+        } else {
+            try {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    setPackage("com.google.android.googlequicksearchbox")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                }
+                fallbackVoiceLauncher.launch(intent)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Voice recognition not available", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            beginSpeechRecognition()
+        } else {
+            Toast.makeText(context, "Microphone permission required for voice typing", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun toggleVoiceListening() {
+        if (isVoiceListening) {
+            speechRecognizer?.stopListening()
+            isVoiceListening = false
+            return
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            beginSpeechRecognition()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -665,34 +816,22 @@ fun CustomBrowserApp() {
                 }
 
                 IconButton(
-                    onClick = {
-                        val googleIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            setPackage("com.google.android.googlequicksearchbox")
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
-                        }
-                        try {
-                            voiceLauncher.launch(googleIntent)
-                        } catch (_: Exception) {
-                            try {
-                                val fallbackIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
-                                }
-                                voiceLauncher.launch(fallbackIntent)
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "Google Voice recognition not available on this device", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
+                    onClick = { toggleVoiceListening() },
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .background(
+                            when {
+                                isVoiceListening && blinkOn -> Color(0xFFFF3B30)
+                                isVoiceListening -> Color(0xFFFF3B30).copy(alpha = 0.35f)
+                                else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                            }
+                        )
                 ) {
                     Icon(
                         Icons.Rounded.Mic,
                         contentDescription = "Google Voice Mode",
+                        tint = if (isVoiceListening) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -759,27 +898,10 @@ fun CustomBrowserApp() {
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Google Voice to Text") },
+                            text = { Text(if (isVoiceListening) "Stop Google Voice" else "Google Voice to Text") },
                             onClick = {
                                 showHeaderMenu = false
-                                val googleIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    setPackage("com.google.android.googlequicksearchbox")
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
-                                }
-                                try {
-                                    voiceLauncher.launch(googleIntent)
-                                } catch (_: Exception) {
-                                    try {
-                                        val fallbackIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type into page...")
-                                        }
-                                        voiceLauncher.launch(fallbackIntent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(context, "Google Voice recognition not available on this device", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                toggleVoiceListening()
                             }
                         )
                         DropdownMenuItem(
