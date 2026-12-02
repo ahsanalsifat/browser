@@ -159,7 +159,8 @@ jobs:
             mv out/app-release.apk "out/Flow-Browser-${VER}-android.apk"
           fi
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" --draft
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" --notes "Flow Browser $TAG" --draft
           fi
+          ls -la out/
           gh release upload "$TAG" out/* --repo "${{ github.repository }}" --clobber
           gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
