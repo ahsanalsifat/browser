@@ -425,6 +425,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   webview.addEventListener('focus', () => {
     hideSuggestions();
+    closeActiveTabMenu();
     if (document.activeElement === activeUrlInput) activeUrlInput?.blur();
   });
 
@@ -673,8 +674,18 @@ function closeTabs(tabsToClose, fallbackPane = activePane, bypassFrizzCheck = fa
   }
 }
 
+let activeTabMenuClose = null;
+
+function closeActiveTabMenu() {
+  if (activeTabMenuClose) {
+    activeTabMenuClose();
+  } else {
+    document.querySelector('.tab-context-menu')?.remove();
+  }
+}
+
 function showTabMenu(event, tab, startRename) {
-  document.querySelector('.tab-context-menu')?.remove();
+  closeActiveTabMenu();
   const menu = document.createElement('div');
   menu.className = 'tab-context-menu';
   menu.setAttribute('role', 'menu');
@@ -700,9 +711,11 @@ function showTabMenu(event, tab, startRename) {
   }
 
   function closeMenu() {
+    if (activeTabMenuClose === closeMenu) activeTabMenuClose = null;
     menu.remove();
-    document.removeEventListener('pointerdown', onOutsidePointerDown);
+    document.removeEventListener('pointerdown', onOutsidePointerDown, true);
     document.removeEventListener('keydown', onMenuKeyDown);
+    window.removeEventListener('blur', closeMenu);
   }
 
   function onOutsidePointerDown(pointerEvent) {
@@ -788,8 +801,10 @@ function showTabMenu(event, tab, startRename) {
   menu.style.left = left + 'px';
   menu.style.top = top + 'px';
 
-  document.addEventListener('pointerdown', onOutsidePointerDown);
+  activeTabMenuClose = closeMenu;
+  document.addEventListener('pointerdown', onOutsidePointerDown, true);
   document.addEventListener('keydown', onMenuKeyDown);
+  window.addEventListener('blur', closeMenu);
   menu.querySelector('button:not(:disabled)')?.focus();
 }
 
@@ -1553,6 +1568,11 @@ floatingTab?.querySelectorAll('[data-float-url]').forEach(btn => {
 floatingTabForm?.addEventListener('submit', e => {
   e.preventDefault();
   if (floatingTabUrl?.value.trim()) openFloatingUrl(floatingTabUrl.value);
+});
+
+floatingTabWebview?.addEventListener('focus', () => {
+  hideSuggestions();
+  closeActiveTabMenu();
 });
 
 floatingTabWebview?.addEventListener('did-navigate', e => {
