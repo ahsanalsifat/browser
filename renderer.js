@@ -412,6 +412,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   webview.dataset.tabId = id;
   webview.setAttribute('allowpopups', '');
   webview.setAttribute('partition', 'persist:browser');
+  webview.setAttribute('preload', './webview-preload.js');
   webview.setAttribute('webpreferences', 'spellcheck=no');
 
   const targetPane = pane === 'right' ? paneRight : paneLeft;
@@ -1536,11 +1537,11 @@ btnFloatScope?.addEventListener('click', () => {
   if (floatingTabScope === 'all') {
     floatingTabScope = 'single';
     floatingTabOwnerId = activeTabId;
-    btnFloatScope.textContent = 'This Tab';
+    btnFloatScope.textContent = 'Only This Tab';
   } else {
     floatingTabScope = 'all';
     floatingTabOwnerId = null;
-    btnFloatScope.textContent = 'All Tabs';
+    btnFloatScope.textContent = '📌 Pinned';
   }
   syncFloatingTabVisibility();
 });

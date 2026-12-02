@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -160,7 +161,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+            val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(
+                primary = Color(0xFF007AFF),
+                onPrimary = Color.White,
+                background = Color.White,
+                onBackground = Color(0xFF1D1D1F),
+                surface = Color.White,
+                onSurface = Color(0xFF1D1D1F),
+                surfaceVariant = Color.White,
+                onSurfaceVariant = Color(0xFF1D1D1F)
+            )
             MaterialTheme(colorScheme = colorScheme) {
                 CustomBrowserApp()
             }
@@ -671,9 +681,10 @@ fun CustomBrowserApp() {
         }
 
         // Top Safari-style compact toolbar (no Back/Forward arrows, no bookmarks bar)
+        val pillBorder = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
         Surface(
-            tonalElevation = 3.dp,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            tonalElevation = 0.dp,
+            color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -698,7 +709,8 @@ fun CustomBrowserApp() {
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, pillBorder, CircleShape)
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(22.dp))
                 }
@@ -724,7 +736,8 @@ fun CustomBrowserApp() {
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(if (isMusicPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                            .background(if (isMusicPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                            .border(1.dp, pillBorder, CircleShape)
                     ) {
                         Icon(
                             imageVector = if (isMusicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -743,7 +756,8 @@ fun CustomBrowserApp() {
                         state = tabListState,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -753,10 +767,11 @@ fun CustomBrowserApp() {
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
+                                tonalElevation = 0.dp,
                                 color = if (isActive) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shadowElevation = if (isActive) 2.dp else 0.dp,
                                 modifier = Modifier
-                                    .height(30.dp)
+                                    .height(34.dp)
                                     .widthIn(
                                         min = if (isActive && isEditingUrl) 140.dp else 48.dp,
                                         max = if (isActive && isEditingUrl) 220.dp else 160.dp
@@ -790,7 +805,8 @@ fun CustomBrowserApp() {
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             textStyle = TextStyle(
                                                 color = MaterialTheme.colorScheme.onSurface,
-                                                fontSize = 13.sp
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold
                                             ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(
@@ -803,8 +819,8 @@ fun CustomBrowserApp() {
                                     } else {
                                         Text(
                                             text = displayHostOrTitle(tab),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
@@ -927,9 +943,10 @@ fun CustomBrowserApp() {
                             when {
                                 isVoiceListening && blinkOn -> Color(0xFFFF3B30)
                                 isVoiceListening -> Color(0xFFFF3B30).copy(alpha = 0.35f)
-                                else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                                else -> MaterialTheme.colorScheme.surface
                             }
                         )
+                        .border(1.dp, pillBorder, CircleShape)
                 ) {
                     Icon(
                         Icons.Rounded.Mic,
@@ -945,7 +962,8 @@ fun CustomBrowserApp() {
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, pillBorder, CircleShape)
                     ) {
                         Icon(
                             Icons.Rounded.Menu,
@@ -1128,8 +1146,8 @@ fun CustomBrowserApp() {
 
         if (showFindBar && activeTab.url != HOME_URL) {
             Surface(
-                tonalElevation = 4.dp,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1310,7 +1328,8 @@ fun CustomBrowserApp() {
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                tonalElevation = 6.dp,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 10.dp,
                 modifier = Modifier.width(300.dp)
             ) {
@@ -1430,7 +1449,8 @@ fun CustomBrowserApp() {
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                tonalElevation = 6.dp,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 10.dp,
                 modifier = Modifier.width(270.dp)
             ) {
@@ -1494,7 +1514,8 @@ fun CustomBrowserApp() {
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                tonalElevation = 8.dp,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 12.dp,
                 modifier = Modifier
                     .widthIn(max = 350.dp)
@@ -1523,7 +1544,7 @@ fun CustomBrowserApp() {
                             }
                         ) {
                             Text(
-                                text = if (floatingTabAllTabs) "All Tabs" else "This Tab",
+                                text = if (floatingTabAllTabs) "📌 Pinned" else "Only This Tab",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1731,12 +1752,15 @@ fun BrowserPaneView(
                 modifier = Modifier.fillMaxSize()
             ) {
                 itemsIndexed(dailyLinks) { index, link ->
+                    val cardBorder = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.08f)
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        tonalElevation = 2.dp,
+                        tonalElevation = 0.dp,
+                        color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
                             .clickable {
                                 onActivatePane()
                                 onNavigate(link.url)

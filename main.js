@@ -7,6 +7,7 @@ const https = require('https');
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-quic');
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 
 ipcMain.handle('search-suggestions', (_event, rawQuery) => {
@@ -60,7 +61,7 @@ function createWindow() {
     minHeight: 500,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 14 },
-    backgroundColor: '#f6f8fc',
+    backgroundColor: '#ffffff',
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
@@ -267,6 +268,31 @@ ipcMain.handle('save-word-doc', async (event, payload) => {
   return saveWordDocDialog(win, payload);
 });
 
+function getCleanChromeUa() {
+  const chromeMatch = (app.userAgentFallback || '').match(/Chrome\/[\d.]+/);
+  const chromeVer = chromeMatch ? chromeMatch[0] : 'Chrome/130.0.0.0';
+  const platformToken = process.platform === 'win32'
+    ? 'Windows NT 10.0; Win64; x64'
+    : 'Macintosh; Intel Mac OS X 10_15_7';
+  return `Mozilla/5.0 (${platformToken}) AppleWebKit/537.36 (KHTML, like Gecko) ${chromeVer} Safari/537.36`;
+}
+
+function getFirefoxAuthUa() {
+  const platformToken = process.platform === 'win32'
+    ? 'Windows NT 10.0; Win64; x64; rv:133.0'
+    : 'Macintosh; Intel Mac OS X 10.15; rv:133.0';
+  return `Mozilla/5.0 (${platformToken}) Gecko/20100101 Firefox/133.0`;
+}
+
+function isGoogleAuthUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'accounts.google.com' || host.endsWith('.accounts.google.com');
+  } catch {
+    return false;
+  }
+}
+
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
   const applyPinchZoom = () => {
@@ -341,27 +367,33 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(() => {
-  const cleanUa = app.userAgentFallback
-    .replace(/Electron\/[^\s]+\s?/g, '')
-    .replace(/(custom|flow)-browser\/[^\s]+\s?/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const cleanUa = getCleanChromeUa();
+  const firefoxUa = getFirefoxAuthUa();
   app.userAgentFallback = cleanUa;
   const browserSession = session.fromPartition('persist:browser');
   browserSession.setUserAgent(cleanUa, 'en-US,en');
   browserSession.webRequest.onBeforeSendHeaders(
-    { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*'] },
+    { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*', 'https://*.accounts.google.com/*'] },
     (details, callback) => {
-      const headers = details.requestHeaders;
-      const ua = headers['sec-ch-ua'] || headers['Sec-CH-UA'];
-      if (ua && /Electron/i.test(ua)) {
-        const updated = { ...headers };
-        if (updated['sec-ch-ua']) updated['sec-ch-ua'] = updated['sec-ch-ua'].replace(/Electron/gi, 'Google Chrome');
-        if (updated['Sec-CH-UA']) updated['Sec-CH-UA'] = updated['Sec-CH-UA'].replace(/Electron/gi, 'Google Chrome');
+      const updated = { ...details.requestHeaders };
+      const isGoogleAuth = isGoogleAuthUrl(details.url);
+      if (isGoogleAuth) {
+        for (const key of Object.keys(updated)) {
+          if (/^sec-ch-ua/i.test(key) || /^x-requested-with$/i.test(key)) {
+            delete updated[key];
+          }
+        }
+        updated['User-Agent'] = firefoxUa;
+        updated['Accept-Language'] = 'en-US,en;q=0.9';
         callback({ requestHeaders: updated });
         return;
       }
-      callback({});
+      for (const key of Object.keys(updated)) {
+        if (/^sec-ch-ua/i.test(key) && typeof updated[key] === 'string') {
+          updated[key] = updated[key].replace(/Electron|Flow\s*Browser|Custom\s*Browser/gi, 'Google Chrome');
+        }
+      }
+      callback({ requestHeaders: updated });
     }
   );
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
