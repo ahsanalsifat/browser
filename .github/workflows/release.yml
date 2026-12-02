@@ -69,10 +69,20 @@ jobs:
           node-version: 20
           cache: 'npm'
       - run: npm install
-      - name: Build and Publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --publish always
+      - name: Build Desktop Installer
+        run: npx electron-builder --publish never
+
+      - name: Upload Desktop Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest*.yml
+          if-no-files-found: warn
 
   build-android:
     needs: prepare
@@ -135,24 +145,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: android-apk
-          path: apk-out
+          path: release-assets
 
-      - name: Upload APK to Release
+      - name: Create and Publish Unified Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
           VER="${TAG#v}"
-          cp apk-out/app-release.apk "Flow-Browser-${VER}-android.apk"
+          mkdir -p out
+          find release-assets -type f -exec cp {} out/ \;
+          if [ -f out/app-release.apk ]; then
+            mv out/app-release.apk "out/Flow-Browser-${VER}-android.apk"
+          fi
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" --draft
           fi
-          gh release upload "$TAG" "Flow-Browser-${VER}-android.apk" --repo "${{ github.repository }}" --clobber
-
-      - name: Publish the completed release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ needs.prepare.outputs.tag }}"
+          gh release upload "$TAG" out/* --repo "${{ github.repository }}" --clobber
           gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
