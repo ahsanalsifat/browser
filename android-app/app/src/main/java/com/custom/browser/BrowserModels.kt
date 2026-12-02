@@ -114,7 +114,7 @@ fun normalizeUrl(raw: String): String {
     if (trimmed.contains('.') && !trimmed.contains(' ')) {
         return "https://$trimmed"
     }
-    return "https://www.google.com/search?q=${Uri.encode(trimmed)}"
+    return "https://www.google.com/search?hl=en&q=${Uri.encode(trimmed)}"
 }
 
 fun displayHostOrTitle(tab: BrowserTab): String {

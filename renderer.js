@@ -15,7 +15,24 @@ const urlSuggestions = document.getElementById('url-suggestions');
 const btnBack   = document.getElementById('btn-back');
 const btnForward= document.getElementById('btn-forward');
 const btnReload = document.getElementById('btn-reload');
+const btnMusic = document.getElementById('btn-music');
 const btnHome   = document.getElementById('btn-home');
+let musicTabId = null;
+let musicPaused = false;
+
+function syncMusicButton() {
+  if (!btnMusic) return;
+  const tab = tabs.find(t => t.id === musicTabId);
+  if (!tab) {
+    btnMusic.hidden = true;
+    btnMusic.classList.remove('playing');
+    return;
+  }
+  btnMusic.hidden = false;
+  btnMusic.classList.toggle('playing', !musicPaused);
+  btnMusic.textContent = musicPaused ? '♫ ▶' : '♫ ⏸';
+  btnMusic.title = musicPaused ? 'Resume music' : 'Pause music';
+}
 const addLinkDialog = document.getElementById('add-link-dialog');
 const quickAddForm = document.getElementById('quick-add-form');
 const quickLinkName = document.getElementById('quick-link-name');
@@ -70,7 +87,7 @@ function normalizeUrl(raw) {
   if (!t) return START_PAGE_URL;
   if (/^https?:\/\//i.test(t)) return t;
   if (t.includes('.') && !t.includes(' ')) return `https://${t}`;
-  return `https://www.google.com/search?q=${encodeURIComponent(t)}`;
+  return `https://www.google.com/search?hl=en&q=${encodeURIComponent(t)}`;
 }
 
 function displayUrl(url) {
@@ -207,7 +224,7 @@ function makeSuggestions(value) {
   matches.push({
     title: `Search Google for “${value.trim()}”`,
     detail: 'Search',
-    url: `https://www.google.com/search?q=${encodeURIComponent(value.trim())}`,
+    url: `https://www.google.com/search?hl=en&q=${encodeURIComponent(value.trim())}`,
     type: 'search'
   });
 
@@ -220,9 +237,17 @@ function hideSuggestions() {
   selectedSuggestionIndex = -1;
 }
 
+document.addEventListener('pointerdown', e => {
+  if (!urlSuggestions.hidden && !e.target.closest('#url-suggestions') && !e.target.closest('.compact-tab.active')) {
+    hideSuggestions();
+    activeUrlInput?.blur();
+  }
+});
+
 function positionSuggestions() {
   if (!activeUrlInput) return;
   const rect = activeUrlInput.closest('.compact-tab.active')?.getBoundingClientRect() || activeUrlInput.getBoundingClientRect();
+  urlSuggestions.style.top = (rect.bottom + 6) + 'px';
   urlSuggestions.style.left = Math.max(12, rect.left) + 'px';
   urlSuggestions.style.width = Math.max(320, Math.min(540, rect.width + 80)) + 'px';
 }
@@ -283,7 +308,7 @@ function renderSuggestions(fetchOnline = true) {
       const online = predictions.map(text => ({
         title: text,
         detail: 'Google Search',
-        url: `https://www.google.com/search?q=${encodeURIComponent(text)}`,
+        url: `https://www.google.com/search?hl=en&q=${encodeURIComponent(text)}`,
         type: 'search'
       }));
       const seen = new Set();
@@ -397,10 +422,30 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false, zoomFactor: 1, frozen: false
   };
 
+  webview.addEventListener('focus', () => {
+    hideSuggestions();
+    if (document.activeElement === activeUrlInput) activeUrlInput?.blur();
+  });
+
   webview.addEventListener('dom-ready', () => {
+    try { webview.setVisualZoomLevelLimits(1, 3); } catch {}
     if (tab.zoomFactor !== 1) {
       try { webview.setZoomFactor(tab.zoomFactor); } catch {}
     }
+    webview.executeJavaScript(`
+      if (!window.__cbZoomInstalled) {
+        window.__cbZoomInstalled = true;
+        var lastZoomAt = 0;
+        window.addEventListener('wheel', function(e) {
+          if (!e.ctrlKey && !e.metaKey) return;
+          if (!e.deltaY) return;
+          var now = Date.now();
+          if (now - lastZoomAt < 60) return;
+          lastZoomAt = now;
+          console.info(e.deltaY < 0 ? '__CB_PINCH_ZOOM__:in' : '__CB_PINCH_ZOOM__:out');
+        }, { passive: true });
+      }
+    `).catch(() => {});
   });
 
   webview.addEventListener('console-message', (e) => {
@@ -461,6 +506,22 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
       } else {
         activeUrlInput && (activeUrlInput.value = displayHostOrTitle(tab));
       }
+    }
+  });
+
+  webview.addEventListener('media-started-playing', () => {
+    tab.hasMedia = true;
+    tab.mediaPlaying = true;
+    musicTabId = tab.id;
+    musicPaused = false;
+    syncMusicButton();
+  });
+
+  webview.addEventListener('media-paused', () => {
+    tab.mediaPlaying = false;
+    if (musicTabId === tab.id) {
+      musicPaused = true;
+      syncMusicButton();
     }
   });
 
@@ -590,6 +651,12 @@ function closeTabs(tabsToClose, fallbackPane = activePane, bypassFrizzCheck = fa
 
   tabsToClose.forEach(tab => tab.webview.remove());
   tabs = tabs.filter(tab => !closingIds.has(tab.id));
+  if (musicTabId && closingIds.has(musicTabId)) {
+    const otherPlaying = tabs.find(t => t.mediaPlaying);
+    musicTabId = otherPlaying ? otherPlaying.id : null;
+    musicPaused = false;
+    syncMusicButton();
+  }
 
   if (!tabs.length) {
     activeTabId = null;
@@ -922,6 +989,29 @@ function goForward() {
 btnBack?.addEventListener('click', goBack);
 btnForward?.addEventListener('click', goForward);
 btnReload.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) reloadTabSafe(t); });
+btnMusic?.addEventListener('click', async () => {
+  const target = tabs.find(t => t.id === musicTabId) || tabs.find(t => t.id === activeTabId);
+  if (!target) return;
+  const shouldPause = !musicPaused;
+  try {
+    await target.webview.executeJavaScript(`
+      (function(pause) {
+        var els = document.querySelectorAll('audio, video');
+        for (var i = 0; i < els.length; i++) {
+          try {
+            if (pause) {
+              if (!els[i].paused) { els[i].dataset.cbPaused = '1'; els[i].pause(); }
+            } else {
+              if (els[i].dataset.cbPaused === '1' || els[i].paused) { delete els[i].dataset.cbPaused; els[i].play(); }
+            }
+          } catch (e) {}
+        }
+      })(${shouldPause})
+    `);
+    musicPaused = shouldPause;
+    syncMusicButton();
+  } catch {}
+});
 btnHome.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnFavoritesHome?.addEventListener('click', () => { const t = tabs.find(t => t.id === activeTabId); if (t) t.webview.loadURL(START_PAGE_URL); });
 btnNewTab?.addEventListener('click', () => createTab(START_PAGE_URL, activePane));
@@ -1158,6 +1248,7 @@ async function insertTextIntoActiveTab(text) {
     if (typeof activeUrlInput.setSelectionRange === 'function') {
       activeUrlInput.setSelectionRange(start + text.length, start + text.length);
     }
+    activeUrlInput.scrollLeft = activeUrlInput.scrollWidth;
     renderSuggestions(true);
     return true;
   }
@@ -1282,28 +1373,79 @@ function enqueueVoiceChunk(blob, apiKey, mimeType) {
   });
 }
 
+let voiceAudioCtx = null;
+let voiceVadTimer = null;
+
+function stopVoiceVad() {
+  clearInterval(voiceVadTimer);
+  voiceVadTimer = null;
+  if (voiceAudioCtx) {
+    try { voiceAudioCtx.close(); } catch {}
+    voiceAudioCtx = null;
+  }
+}
+
 function startNextVoiceChunk(apiKey, mimeType) {
   if (!voiceListening || !voiceStream) return;
   const chunks = [];
   const rec = new MediaRecorder(voiceStream, { mimeType });
   mediaRecorder = rec;
+  let spokeInChunk = false;
+  let lastSpeechAt = Date.now();
+  const startedAt = Date.now();
+
+  let analyser = null;
+  let dataArr = null;
+  try {
+    if (!voiceAudioCtx) voiceAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = voiceAudioCtx.createMediaStreamSource(voiceStream);
+    analyser = voiceAudioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    dataArr = new Uint8Array(analyser.fftSize);
+  } catch {}
+
   rec.ondataavailable = e => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
   rec.onstop = () => {
+    clearInterval(voiceVadTimer);
+    voiceVadTimer = null;
     const blob = new Blob(chunks, { type: rec.mimeType || mimeType });
-    enqueueVoiceChunk(blob, apiKey, rec.mimeType || mimeType);
+    if (spokeInChunk || !voiceListening) {
+      enqueueVoiceChunk(blob, apiKey, rec.mimeType || mimeType);
+    }
     if (voiceListening && voiceStream) {
       startNextVoiceChunk(apiKey, mimeType);
     }
   };
   rec.start();
-  clearTimeout(voiceChunkTimer);
-  voiceChunkTimer = setTimeout(() => {
-    if (rec.state === 'recording') {
+
+  clearInterval(voiceVadTimer);
+  voiceVadTimer = setInterval(() => {
+    if (rec.state !== 'recording') return;
+    const now = Date.now();
+    if (analyser && dataArr) {
+      analyser.getByteTimeDomainData(dataArr);
+      let sum = 0;
+      for (let i = 0; i < dataArr.length; i++) {
+        const v = (dataArr[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / dataArr.length);
+      if (rms > 0.02) {
+        spokeInChunk = true;
+        lastSpeechAt = now;
+      }
+    } else {
+      spokeInChunk = true;
+    }
+    const elapsed = now - startedAt;
+    const silenceMs = now - lastSpeechAt;
+    if ((spokeInChunk && silenceMs >= 380 && elapsed >= 600) || elapsed >= 2800) {
       try { rec.stop(); } catch {}
     }
-  }, 2500);
+  }, 120);
 }
 
 async function startVoiceMode() {
@@ -1315,6 +1457,7 @@ async function startVoiceMode() {
   if (voiceListening) {
     voiceListening = false;
     clearTimeout(voiceChunkTimer);
+    stopVoiceVad();
     btnVoice?.classList.remove('listening');
     const rec = mediaRecorder;
     if (rec && rec.state === 'recording') {
@@ -1336,9 +1479,10 @@ async function startVoiceMode() {
       : 'audio/webm';
     voiceListening = true;
     btnVoice?.classList.add('listening');
-    showVoiceToast('Listening live... click 🎤 to stop', 60000);
+    showVoiceToast('Listening live... speak naturally, click 🎤 to stop', 60000);
     startNextVoiceChunk(apiKey, mimeType);
   } catch {
+    stopVoiceVad();
     cleanupVoiceStream();
     showVoiceToast('Microphone permission denied');
   }

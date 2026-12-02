@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,7 @@ import android.provider.MediaStore
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -90,7 +92,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -365,15 +369,58 @@ fun CustomBrowserApp() {
         } else null
     }
 
+    var livePartialInserted by remember { mutableStateOf("") }
+
+    fun applyLivePartialToComposeBox(spoken: String) {
+        val clean = spoken.trim()
+        if (clean.isEmpty()) return
+        when {
+            isEditingUrl -> {
+                val base = if (livePartialInserted.isNotEmpty() && urlDraft.text.endsWith(livePartialInserted)) {
+                    urlDraft.text.removeSuffix(livePartialInserted).trimEnd()
+                } else {
+                    urlDraft.text.trimEnd()
+                }
+                val next = if (base.isEmpty()) clean else "$base $clean"
+                livePartialInserted = clean
+                urlDraft = TextFieldValue(next, TextRange(next.length))
+            }
+            showTodoList -> {
+                val base = if (livePartialInserted.isNotEmpty() && todoDraft.endsWith(livePartialInserted)) {
+                    todoDraft.removeSuffix(livePartialInserted).trimEnd()
+                } else {
+                    todoDraft.trimEnd()
+                }
+                livePartialInserted = clean
+                todoDraft = if (base.isEmpty()) clean else "$base $clean"
+            }
+            showFloatingNote -> {
+                val base = if (livePartialInserted.isNotEmpty() && floatingNoteText.endsWith(livePartialInserted)) {
+                    floatingNoteText.removeSuffix(livePartialInserted).trimEnd()
+                } else {
+                    floatingNoteText.trimEnd()
+                }
+                val next = if (base.isEmpty()) clean else "$base $clean"
+                livePartialInserted = clean
+                floatingNoteText = next
+                notePrefs.edit().putString("note_text", next).apply()
+            }
+        }
+    }
+
     DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { isVoiceListening = true }
+            override fun onReadyForSpeech(params: Bundle?) {
+                livePartialInserted = ""
+                isVoiceListening = true
+            }
             override fun onBeginningOfSpeech() { isVoiceListening = true }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { isVoiceListening = false }
             override fun onError(error: Int) {
                 isVoiceListening = false
+                livePartialInserted = ""
                 if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                     Toast.makeText(context, "Could not recognize speech", Toast.LENGTH_SHORT).show()
                 }
@@ -384,10 +431,22 @@ fun CustomBrowserApp() {
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
-                    insertSpokenText(spoken)
+                    if (isEditingUrl || showTodoList || showFloatingNote) {
+                        applyLivePartialToComposeBox(spoken)
+                    } else {
+                        insertSpokenText(spoken)
+                    }
+                }
+                livePartialInserted = ""
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                if (!partial.isNullOrBlank()) {
+                    applyLivePartialToComposeBox(partial)
                 }
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         onDispose {
@@ -412,7 +471,7 @@ fun CustomBrowserApp() {
         if (sr != null) {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             }
             isVoiceListening = true
             sr.startListening(intent)
@@ -599,6 +658,18 @@ fun CustomBrowserApp() {
             .navigationBarsPadding()
             .imePadding()
     ) {
+        val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+        var isMusicPlaying by remember { mutableStateOf(false) }
+        var musicPausedByUser by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                val active = try { audioManager.isMusicActive } catch (_: Exception) { false }
+                isMusicPlaying = active
+                if (active) musicPausedByUser = false
+                delay(1000L)
+            }
+        }
+
         // Top Safari-style compact toolbar (no Back/Forward arrows, no bookmarks bar)
         Surface(
             tonalElevation = 3.dp,
@@ -608,9 +679,9 @@ fun CustomBrowserApp() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = {
@@ -625,11 +696,43 @@ fun CustomBrowserApp() {
                         }
                     },
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(22.dp))
+                }
+
+                if (isMusicPlaying || musicPausedByUser) {
+                    IconButton(
+                        onClick = {
+                            val shouldPause = isMusicPlaying
+                            webViews.values.forEach { wv ->
+                                wv.evaluateJavascript(
+                                    "(function(p){var e=document.querySelectorAll('audio,video');for(var i=0;i<e.length;i++){try{if(p){if(!e[i].paused){e[i].dataset.cbPaused='1';e[i].pause();}}else{if(e[i].dataset.cbPaused==='1'||e[i].paused){delete e[i].dataset.cbPaused;e[i].play();}}}catch(x){}}})($shouldPause)",
+                                    null
+                                )
+                            }
+                            if (shouldPause) {
+                                musicPausedByUser = true
+                                isMusicPlaying = false
+                            } else {
+                                musicPausedByUser = false
+                                isMusicPlaying = true
+                            }
+                        },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(if (isMusicPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                    ) {
+                        Icon(
+                            imageVector = if (isMusicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isMusicPlaying) "Pause music" else "Resume music",
+                            tint = if (isMusicPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
                 Box(
@@ -818,7 +921,7 @@ fun CustomBrowserApp() {
                 IconButton(
                     onClick = { toggleVoiceListening() },
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -832,7 +935,7 @@ fun CustomBrowserApp() {
                         Icons.Rounded.Mic,
                         contentDescription = "Google Voice Mode",
                         tint = if (isVoiceListening) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -840,14 +943,14 @@ fun CustomBrowserApp() {
                     IconButton(
                         onClick = { showHeaderMenu = true },
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                     ) {
                         Icon(
                             Icons.Rounded.Menu,
                             contentDescription = "Menu",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     DropdownMenu(

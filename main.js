@@ -23,7 +23,7 @@ ipcMain.handle('search-suggestions', (_event, rawQuery) => {
     };
 
     const request = https.get(requestUrl, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Custom-Browser' }
+      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' }
     }, response => {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         response.resume();
@@ -47,7 +47,7 @@ ipcMain.handle('search-suggestions', (_event, rawQuery) => {
       });
     });
 
-    request.setTimeout(2500, () => request.destroy(new Error('Suggestion request timed out')));
+    request.setTimeout(4500, () => request.destroy(new Error('Suggestion request timed out')));
     request.on('error', () => finish([]));
   });
 });
@@ -71,6 +71,21 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'index.html'));
+
+  win.webContents.on('context-menu', (_e, params) => {
+    const template = [];
+    if (params.selectionText && params.selectionText.trim()) {
+      if (params.isEditable) template.push({ label: 'Cut', role: 'cut' });
+      template.push({ label: 'Copy', role: 'copy' });
+    }
+    if (params.isEditable) {
+      template.push({ label: 'Paste', role: 'paste' });
+      template.push({ label: 'Select All', role: 'selectAll' });
+    }
+    if (template.length) {
+      Menu.buildFromTemplate(template).popup({ window: win });
+    }
+  });
 
   ipcMain.on('start-page-navigate', (_event, url) => {
     win.webContents.send('start-page-navigate', url);
@@ -120,7 +135,7 @@ ipcMain.handle('gemini-transcribe', (_event, payload) => {
       {
         parts: [
           {
-            text: 'Transcribe the spoken audio verbatim into plain text. Return only the exact spoken words with normal punctuation, and nothing else. If there is no speech, return an empty string.'
+            text: 'Transcribe only clear human speech verbatim into plain text with normal punctuation. Ignore background noise, horns, music, or silence. If there is no clear speech, return an empty string.'
           },
           {
             inlineData: {
@@ -254,7 +269,12 @@ ipcMain.handle('save-word-doc', async (event, payload) => {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
-  try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
+  const applyPinchZoom = () => {
+    try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
+  };
+  applyPinchZoom();
+  contents.on('dom-ready', applyPinchZoom);
+  contents.on('did-finish-load', applyPinchZoom);
   contents.on('zoom-changed', (_e, zoomDirection) => {
     try {
       const cur = contents.getZoomFactor();
@@ -328,7 +348,7 @@ app.whenReady().then(() => {
     .trim();
   app.userAgentFallback = cleanUa;
   const browserSession = session.fromPartition('persist:browser');
-  browserSession.setUserAgent(cleanUa);
+  browserSession.setUserAgent(cleanUa, 'en-US,en');
   browserSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*'] },
     (details, callback) => {
