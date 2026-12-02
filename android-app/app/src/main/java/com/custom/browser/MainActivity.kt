@@ -556,14 +556,6 @@ fun CustomBrowserApp() {
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                     }
-
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Close tab",
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .clickable { closeTab(tab.id) }
-                                    )
                                 }
                             }
 
