@@ -151,24 +151,8 @@ jobs:
           gh release upload "$TAG" "Flow-Browser-${VER}-android.apk" --repo "${{ github.repository }}" --clobber
 
       - name: Publish the completed release
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const tag = '${{ needs.prepare.outputs.tag }}';
-            const { data: releases } = await github.rest.repos.listReleases({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              per_page: 100,
-            });
-            const release = releases.find((item) => item.tag_name === tag);
-            if (!release) {
-              throw new Error(`No release found for tag ${tag}`);
-            }
-            if (release.draft) {
-              await github.rest.repos.updateRelease({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                release_id: release.id,
-                draft: false,
-              });
-            }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.prepare.outputs.tag }}"
+          gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
