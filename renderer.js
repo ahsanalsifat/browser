@@ -1115,7 +1115,10 @@ let mediaRecorder = null;
 let voiceStream = null;
 let voiceChunks = [];
 let voiceListening = false;
+let voiceChunkTimer = null;
 let voiceToastTimer = null;
+let voiceTargetWasUrl = false;
+let voiceTranscribeQueue = Promise.resolve();
 
 function getGeminiApiKey() {
   try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim(); } catch { return ''; }
@@ -1153,17 +1156,40 @@ function showVoiceToast(message, duration = 3500) {
 
 async function insertTextIntoActiveTab(text) {
   if (!text) return false;
-  if (activeUrlInput && document.activeElement === activeUrlInput) {
+  if (voiceTargetWasUrl && activeUrlInput) {
+    activeUrlInput.focus();
     const start = typeof activeUrlInput.selectionStart === 'number' ? activeUrlInput.selectionStart : activeUrlInput.value.length;
     const end = typeof activeUrlInput.selectionEnd === 'number' ? activeUrlInput.selectionEnd : activeUrlInput.value.length;
     activeUrlInput.value = activeUrlInput.value.slice(0, start) + text + activeUrlInput.value.slice(end);
+    if (typeof activeUrlInput.setSelectionRange === 'function') {
+      activeUrlInput.setSelectionRange(start + text.length, start + text.length);
+    }
     renderSuggestions(true);
     return true;
   }
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab) return false;
+  try { tab.webview.focus(); } catch {}
   try {
     return await tab.webview.executeJavaScript(`(function(text) {
+      function isVisible(node) {
+        if (!node || !node.getClientRects) return false;
+        var rects = node.getClientRects();
+        if (!rects || !rects.length) return false;
+        var style = window.getComputedStyle(node);
+        return style.visibility !== 'hidden' && style.display !== 'none';
+      }
+      function isEditable(node) {
+        if (!node || node.disabled || node.readOnly) return false;
+        if (node.isContentEditable) return true;
+        var tag = node.tagName;
+        if (tag === 'TEXTAREA') return true;
+        if (tag === 'INPUT') {
+          var t = (node.type || 'text').toLowerCase();
+          return ['text', 'search', 'url', 'email', 'tel', ''].includes(t);
+        }
+        return false;
+      }
       function getDeepActive(root) {
         var el = root.activeElement;
         while (el && el.shadowRoot && el.shadowRoot.activeElement) {
@@ -1172,8 +1198,15 @@ async function insertTextIntoActiveTab(text) {
         return el;
       }
       var el = getDeepActive(document);
-      if (!el || el === document.body || el === document.documentElement) {
-        el = document.querySelector('#prompt-textarea, textarea:not([disabled]), [contenteditable="true"], input[type="text"]:not([disabled]), input[type="search"]:not([disabled])');
+      if (!isEditable(el)) {
+        var candidates = document.querySelectorAll('#prompt-textarea, input[name="search_query"], input[name="q"], textarea, [contenteditable="true"], input[type="search"], input[type="text"], input:not([type])');
+        el = null;
+        for (var i = 0; i < candidates.length; i++) {
+          if (isEditable(candidates[i]) && isVisible(candidates[i])) {
+            el = candidates[i];
+            break;
+          }
+        }
       }
       if (!el) return false;
       el.focus();
@@ -1205,6 +1238,8 @@ async function insertTextIntoActiveTab(text) {
 }
 
 function cleanupVoiceStream() {
+  clearTimeout(voiceChunkTimer);
+  voiceChunkTimer = null;
   if (voiceStream) {
     voiceStream.getTracks().forEach(t => t.stop());
     voiceStream = null;
@@ -1227,61 +1262,88 @@ function blobToBase64(blob) {
   });
 }
 
+function enqueueVoiceChunk(blob, apiKey, mimeType) {
+  if (!blob || blob.size < 1200) return;
+  voiceTranscribeQueue = voiceTranscribeQueue.then(async () => {
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const res = await ipcRenderer.invoke('gemini-transcribe', {
+        apiKey,
+        audioBase64,
+        mimeType
+      });
+      if (!res?.ok) {
+        showVoiceToast(`Gemini error: ${res?.error || 'Check API key'}`, 4500);
+        return;
+      }
+      const spoken = (res.text || '').trim();
+      if (!spoken) return;
+      const ok = await insertTextIntoActiveTab(spoken + ' ');
+      if (voiceListening) {
+        showVoiceToast(ok ? `Listening: "${spoken}"` : 'Select a text box on the page first', 4000);
+      } else {
+        showVoiceToast(ok ? `Typed: "${spoken}"` : 'Select a text box on the page first');
+      }
+    } catch {}
+  });
+}
+
+function startNextVoiceChunk(apiKey, mimeType) {
+  if (!voiceListening || !voiceStream) return;
+  const chunks = [];
+  const rec = new MediaRecorder(voiceStream, { mimeType });
+  mediaRecorder = rec;
+  rec.ondataavailable = e => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: rec.mimeType || mimeType });
+    enqueueVoiceChunk(blob, apiKey, rec.mimeType || mimeType);
+    if (voiceListening && voiceStream) {
+      startNextVoiceChunk(apiKey, mimeType);
+    }
+  };
+  rec.start();
+  clearTimeout(voiceChunkTimer);
+  voiceChunkTimer = setTimeout(() => {
+    if (rec.state === 'recording') {
+      try { rec.stop(); } catch {}
+    }
+  }, 2500);
+}
+
 async function startVoiceMode() {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     showGeminiKeyDialog();
     return;
   }
-  if (voiceListening && mediaRecorder) {
-    try { mediaRecorder.stop(); } catch { cleanupVoiceStream(); }
+  if (voiceListening) {
+    voiceListening = false;
+    clearTimeout(voiceChunkTimer);
+    btnVoice?.classList.remove('listening');
+    const rec = mediaRecorder;
+    if (rec && rec.state === 'recording') {
+      try { rec.stop(); } catch {}
+    }
+    if (voiceStream) {
+      voiceStream.getTracks().forEach(t => t.stop());
+      voiceStream = null;
+    }
+    mediaRecorder = null;
+    showVoiceToast('Finishing transcription...', 2500);
     return;
   }
+  voiceTargetWasUrl = Boolean(activeUrlInput && document.activeElement === activeUrlInput);
   try {
     voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    voiceChunks = [];
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
       : 'audio/webm';
-    mediaRecorder = new MediaRecorder(voiceStream, { mimeType });
-    mediaRecorder.ondataavailable = e => {
-      if (e.data && e.data.size > 0) voiceChunks.push(e.data);
-    };
-    mediaRecorder.onstop = async () => {
-      const recordedMime = mediaRecorder?.mimeType || mimeType;
-      const blob = new Blob(voiceChunks, { type: recordedMime });
-      cleanupVoiceStream();
-      if (!blob.size) {
-        showVoiceToast('No audio recorded');
-        return;
-      }
-      showVoiceToast('Transcribing with Gemini...', 15000);
-      try {
-        const audioBase64 = await blobToBase64(blob);
-        const res = await ipcRenderer.invoke('gemini-transcribe', {
-          apiKey,
-          audioBase64,
-          mimeType: recordedMime
-        });
-        if (!res?.ok) {
-          showVoiceToast(`Gemini error: ${res?.error || 'Check API key'}`, 4500);
-          return;
-        }
-        const spoken = (res.text || '').trim();
-        if (!spoken) {
-          showVoiceToast('No speech detected');
-          return;
-        }
-        const ok = await insertTextIntoActiveTab(spoken + ' ');
-        showVoiceToast(ok ? `Typed: "${spoken}"` : 'Select a text box on the page first');
-      } catch {
-        showVoiceToast('Transcription failed');
-      }
-    };
-    mediaRecorder.start();
     voiceListening = true;
     btnVoice?.classList.add('listening');
-    showVoiceToast('Listening... click 🎤 to stop', 60000);
+    showVoiceToast('Listening live... click 🎤 to stop', 60000);
+    startNextVoiceChunk(apiKey, mimeType);
   } catch {
     cleanupVoiceStream();
     showVoiceToast('Microphone permission denied');
