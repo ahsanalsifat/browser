@@ -268,6 +268,32 @@ ipcMain.handle('save-word-doc', async (event, payload) => {
   return saveWordDocDialog(win, payload);
 });
 
+ipcMain.handle('clear-google-auth', async () => {
+  const browserSession = session.fromPartition('persist:browser');
+  const origins = [
+    'https://accounts.google.com',
+    'https://mail.google.com',
+    'https://myaccount.google.com'
+  ];
+  for (const origin of origins) {
+    try {
+      await browserSession.clearStorageData({
+        origin,
+        storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage']
+      });
+    } catch {}
+  }
+  try {
+    const cookies = await browserSession.cookies.get({ domain: 'google.com' });
+    for (const c of cookies) {
+      const cleanDomain = (c.domain || '').replace(/^\./, '');
+      const url = `${c.secure ? 'https' : 'http'}://${cleanDomain}${c.path || '/'}`;
+      await browserSession.cookies.remove(url, c.name).catch(() => {});
+    }
+  } catch {}
+  return true;
+});
+
 function getCleanChromeUa() {
   const chromeMatch = (app.userAgentFallback || '').match(/Chrome\/[\d.]+/);
   const chromeVer = chromeMatch ? chromeMatch[0] : 'Chrome/130.0.0.0';

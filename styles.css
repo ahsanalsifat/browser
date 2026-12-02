@@ -1003,3 +1003,75 @@ webview.pull-refreshing {
   background: #007aff;
   color: #fff;
 }
+
+.saved-logins-list {
+  list-style: none;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.saved-login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+}
+
+.saved-login-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.saved-login-label {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-login-user {
+  font-size: 11.5px;
+  color: #6e6e73;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-login-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.saved-login-fill {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #007aff;
+  color: #fff;
+  border-radius: 8px;
+}
+
+.saved-login-del {
+  padding: 2px 7px;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .saved-login-row {
+    background: #1c1c1e;
+    border-color: #545458;
+  }
+  .saved-login-user {
+    color: #98989d;
+  }
+}

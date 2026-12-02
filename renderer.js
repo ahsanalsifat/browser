@@ -448,6 +448,48 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
           console.info(e.deltaY < 0 ? '__CB_PINCH_ZOOM__:in' : '__CB_PINCH_ZOOM__:out');
         }, { passive: true });
       }
+      if (!window.__cbSwipeInstalled) {
+        window.__cbSwipeInstalled = true;
+        var accX = 0, accTimer = null, lastSwipeAt = 0;
+        function canScrollHoriz(el, dx) {
+          while (el && el !== document.documentElement && el !== document.body) {
+            var st = window.getComputedStyle(el);
+            if ((st.overflowX === 'auto' || st.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2) {
+              if (dx < 0 && el.scrollLeft > 0) return true;
+              if (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+            }
+            el = el.parentElement;
+          }
+          var doc = document.scrollingElement || document.documentElement;
+          if (doc && doc.scrollWidth > doc.clientWidth + 2) {
+            if (dx < 0 && doc.scrollLeft > 0) return true;
+            if (dx > 0 && doc.scrollLeft + doc.clientWidth < doc.scrollWidth - 1) return true;
+          }
+          return false;
+        }
+        window.addEventListener('wheel', function(e) {
+          if (e.ctrlKey || e.metaKey) return;
+          if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.6 || Math.abs(e.deltaX) < 6) {
+            accX = 0;
+            return;
+          }
+          if (canScrollHoriz(e.target, e.deltaX)) {
+            accX = 0;
+            return;
+          }
+          var now = Date.now();
+          if (now - lastSwipeAt < 650) return;
+          accX += e.deltaX;
+          clearTimeout(accTimer);
+          accTimer = setTimeout(function() { accX = 0; }, 160);
+          if (Math.abs(accX) >= 95) {
+            lastSwipeAt = now;
+            var dir = accX < 0 ? 'back' : 'forward';
+            accX = 0;
+            console.info('__CB_SWIPE__:' + dir);
+          }
+        }, { passive: true });
+      }
     `).catch(() => {});
   });
 
@@ -764,6 +806,13 @@ function showTabMenu(event, tab, startRename) {
   addItem(tab.frozen ? 'Unfrizz tab' : 'Frizz tab', () => {
     tab.frozen = !tab.frozen;
     renderTabs();
+  });
+  addItem('Reset Google Login', async () => {
+    try {
+      await ipcRenderer.invoke('clear-google-auth');
+      showVoiceToast('Google login reset — opening Sign In');
+      tab.webview.loadURL('https://accounts.google.com/ServiceLogin');
+    } catch {}
   });
   addSeparator();
   addItem(`Zoom in (${Math.round(tab.zoomFactor * 100)}%)`, () => setTabZoom(tab, tab.zoomFactor + 0.1), tab.zoomFactor >= 2.5);
@@ -1696,6 +1745,8 @@ compactStrip.addEventListener('wheel', e => {
 }, { passive: false });
 
 let lastSwipe = 0;
+let hostSwipeAccX = 0;
+let hostSwipeTimer = null;
 let lastWheelZoom = 0;
 window.addEventListener('wheel', e => {
   if (e.ctrlKey || e.metaKey) {
@@ -1712,9 +1763,21 @@ window.addEventListener('wheel', e => {
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab || tab.swipeDisabled) return;
   const now = Date.now();
-  if (now - lastSwipe < 600) return;
+  if (now - lastSwipe < 650) return;
   const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-  if (ax > 50 && ax > ay * 2) { lastSwipe = now; e.deltaX < 0 ? goBack() : goForward(); }
+  if (ax <= ay * 1.6 || ax < 6) {
+    hostSwipeAccX = 0;
+    return;
+  }
+  hostSwipeAccX += e.deltaX;
+  clearTimeout(hostSwipeTimer);
+  hostSwipeTimer = setTimeout(() => { hostSwipeAccX = 0; }, 160);
+  if (Math.abs(hostSwipeAccX) >= 95) {
+    lastSwipe = now;
+    const goBackward = hostSwipeAccX < 0;
+    hostSwipeAccX = 0;
+    goBackward ? goBack() : goForward();
+  }
 }, { passive: false });
 
 function setTabZoom(tab, nextZoom) {
@@ -1920,6 +1983,140 @@ function setSplitMode(enabled, createDefaultTab = true) {
     if (targetTab) activateTab(targetTab.id);
   }
 }
+
+/* ── saved logins & 1-click autofill ─────────────────── */
+const SAVED_LOGINS_KEY = 'cb_saved_logins_v1';
+const btnLogins = document.getElementById('btn-logins');
+const loginsDialog = document.getElementById('logins-dialog');
+const savedLoginsList = document.getElementById('saved-logins-list');
+const savedLoginForm = document.getElementById('saved-login-form');
+const loginLabelInput = document.getElementById('login-label');
+const loginUsernameInput = document.getElementById('login-username');
+const loginPasswordInput = document.getElementById('login-password');
+const closeLoginsDialogBtn = document.getElementById('close-logins-dialog');
+
+function readSavedLogins() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SAVED_LOGINS_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedLogins(list) {
+  try { localStorage.setItem(SAVED_LOGINS_KEY, JSON.stringify(list)); } catch {}
+}
+
+async function autofillLoginIntoPage(entry) {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const targetWebview = (floatingTabOpen && !floatingTab?.hidden && (!tab || tab.url.split('?')[0] === START_PAGE_URL))
+    ? floatingTabWebview
+    : tab?.webview;
+  if (!targetWebview) {
+    showVoiceToast('Open a login page first');
+    return;
+  }
+  try {
+    const ok = await targetWebview.executeJavaScript(`(function(user, pass) {
+      function isVisible(el) {
+        if (!el || el.disabled || el.readOnly) return false;
+        var r = el.getClientRects();
+        if (!r || !r.length) return false;
+        var s = window.getComputedStyle(el);
+        return s.visibility !== 'hidden' && s.display !== 'none';
+      }
+      function setVal(el, val) {
+        el.focus();
+        var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        if (setter) setter.call(el, val); else el.value = val;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      var filled = false;
+      var passInputs = Array.from(document.querySelectorAll('input[type="password"]')).filter(isVisible);
+      var userInputs = Array.from(document.querySelectorAll('input[type="email"], input[name="identifier"], input[name="username"], input[name="email"], input[autocomplete="username"], input[type="text"]')).filter(isVisible);
+      if (user && userInputs.length) { setVal(userInputs[0], user); filled = true; }
+      if (pass && passInputs.length) { setVal(passInputs[0], pass); filled = true; }
+      return filled;
+    })(${JSON.stringify(entry.username)}, ${JSON.stringify(entry.password)})`);
+    showVoiceToast(ok ? `Filled login: ${entry.label}` : 'No login box found on this page');
+  } catch {
+    showVoiceToast('Open a login page first');
+  }
+}
+
+function renderSavedLogins() {
+  if (!savedLoginsList) return;
+  savedLoginsList.replaceChildren();
+  const list = readSavedLogins();
+  if (!list.length) {
+    const empty = document.createElement('li');
+    empty.style.cssText = 'font-size:12.5px;opacity:0.65;padding:4px 2px;';
+    empty.textContent = 'No saved logins yet. Add one below for 1-click autofill.';
+    savedLoginsList.appendChild(empty);
+    return;
+  }
+  list.forEach((entry, idx) => {
+    const li = document.createElement('li');
+    li.className = 'saved-login-row';
+    const info = document.createElement('div');
+    info.className = 'saved-login-info';
+    const lbl = document.createElement('div');
+    lbl.className = 'saved-login-label';
+    lbl.textContent = entry.label;
+    const usr = document.createElement('div');
+    usr.className = 'saved-login-user';
+    usr.textContent = entry.username;
+    info.append(lbl, usr);
+
+    const actions = document.createElement('div');
+    actions.className = 'saved-login-actions';
+    const fillBtn = document.createElement('button');
+    fillBtn.type = 'button';
+    fillBtn.className = 'saved-login-fill';
+    fillBtn.textContent = 'Fill';
+    fillBtn.addEventListener('click', () => {
+      loginsDialog?.close();
+      autofillLoginIntoPage(entry);
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'saved-login-del';
+    delBtn.textContent = '×';
+    delBtn.title = 'Delete login';
+    delBtn.addEventListener('click', () => {
+      const next = readSavedLogins();
+      next.splice(idx, 1);
+      writeSavedLogins(next);
+      renderSavedLogins();
+    });
+    actions.append(fillBtn, delBtn);
+    li.append(info, actions);
+    savedLoginsList.appendChild(li);
+  });
+}
+
+btnLogins?.addEventListener('click', () => {
+  renderSavedLogins();
+  if (!loginsDialog?.open) loginsDialog?.showModal();
+  loginLabelInput?.focus();
+});
+
+closeLoginsDialogBtn?.addEventListener('click', () => loginsDialog?.close());
+
+savedLoginForm?.addEventListener('submit', e => {
+  e.preventDefault();
+  const label = loginLabelInput?.value.trim();
+  const username = loginUsernameInput?.value.trim();
+  const password = loginPasswordInput?.value || '';
+  if (!label || !username || !password) return;
+  const list = readSavedLogins();
+  list.unshift({ label, username, password });
+  writeSavedLogins(list);
+  savedLoginForm.reset();
+  renderSavedLogins();
+});
 
 /* ── boot ────────────────────────────────────────────── */
 renderFavoritesBar();

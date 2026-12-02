@@ -1121,6 +1121,18 @@ fun CustomBrowserApp() {
                                 updateTab(activeTab.id) { it.copy(desktopMode = !it.desktopMode) }
                             }
                         )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Reset Google Login") },
+                            onClick = {
+                                showHeaderMenu = false
+                                CookieManager.getInstance().removeAllCookies {
+                                    CookieManager.getInstance().flush()
+                                }
+                                Toast.makeText(context, "Cookies cleared — opening Google Sign In", Toast.LENGTH_SHORT).show()
+                                navigateTab(activeTab.id, "https://accounts.google.com/ServiceLogin")
+                            }
+                        )
                     }
                 }
             }
