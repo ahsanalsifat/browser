@@ -3,6 +3,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const START_PAGE_URL = pathToFileURL(path.join(__dirname, 'start.html')).href;
+const WEBVIEW_PRELOAD_URL = pathToFileURL(path.join(__dirname, 'webview-preload.js')).href;
 
 const compactStrip = document.getElementById('compact-strip');
 const favoritesItemsEl = document.getElementById('favorites-items');
@@ -412,7 +413,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   webview.dataset.tabId = id;
   webview.setAttribute('allowpopups', '');
   webview.setAttribute('partition', 'persist:browser');
-  webview.setAttribute('preload', './webview-preload.js');
+  webview.setAttribute('preload', WEBVIEW_PRELOAD_URL);
   webview.setAttribute('webpreferences', 'spellcheck=no');
 
   const targetPane = pane === 'right' ? paneRight : paneLeft;
@@ -1529,6 +1530,7 @@ function syncFloatingTabVisibility() {
 function openFloatingUrl(rawUrl) {
   if (!floatingTabWebview) return;
   const target = normalizeUrl(rawUrl);
+  if (!floatingTabInitialized) floatingTabWebview.setAttribute('preload', WEBVIEW_PRELOAD_URL);
   floatingTabInitialized = true;
   floatingTabWebview.src = target;
   if (floatingTabUrl) floatingTabUrl.value = target;
