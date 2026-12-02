@@ -33,6 +33,10 @@ jobs:
             fi
             IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VER"
             NEXT_VER="${MAJOR}.${MINOR}.$((PATCH + 1))"
+            while git rev-parse "v${NEXT_VER}" >/dev/null 2>&1; do
+              PATCH=$((PATCH + 1))
+              NEXT_VER="${MAJOR}.${MINOR}.${PATCH}"
+            done
             node -e "
               const fs = require('fs');
               const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -43,13 +47,14 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package.json
             git commit -m "Release v${NEXT_VER} [skip ci]"
-            git push origin HEAD:main
+            git pull --rebase origin main || true
+            git push origin HEAD:main || true
             TAG="v${NEXT_VER}"
           else
             TAG="v${PKG_VER}"
           fi
-          git tag "$TAG"
-          git push origin "$TAG"
+          git tag -f "$TAG"
+          git push -f origin "$TAG"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
   release:
