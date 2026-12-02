@@ -2,6 +2,7 @@ package com.custom.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -20,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -71,11 +73,16 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -91,6 +98,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -218,6 +226,8 @@ fun CustomBrowserApp() {
     }
     var showFloatingTab by remember { mutableStateOf(false) }
     var showHeaderMenu by remember { mutableStateOf(false) }
+    var showFindBar by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     var keepAwake by remember { mutableStateOf(false) }
     var autoOpenWordDoc by remember { mutableStateOf(notePrefs.getBoolean("auto_open_word_doc", true)) }
 
@@ -839,6 +849,43 @@ fun CustomBrowserApp() {
                                 notePrefs.edit().putBoolean("auto_open_word_doc", autoOpenWordDoc).apply()
                             }
                         )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Back") },
+                            enabled = activeTab.url != HOME_URL && activeTab.canGoBack,
+                            onClick = {
+                                showHeaderMenu = false
+                                webViews[activeTab.id]?.goBack()
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Forward") },
+                            enabled = activeTab.url != HOME_URL && activeTab.canGoForward,
+                            onClick = {
+                                showHeaderMenu = false
+                                webViews[activeTab.id]?.goForward()
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Find in Page") },
+                            enabled = activeTab.url != HOME_URL,
+                            onClick = {
+                                showHeaderMenu = false
+                                showFindBar = !showFindBar
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (activeTab.desktopMode) "Desktop Site: ON" else "Desktop Site: OFF") },
+                            enabled = activeTab.url != HOME_URL,
+                            onClick = {
+                                showHeaderMenu = false
+                                updateTab(activeTab.id) { it.copy(desktopMode = !it.desktopMode) }
+                            }
+                        )
                     }
                 }
             }
@@ -851,6 +898,72 @@ fun CustomBrowserApp() {
                 tabs = tabs,
                 onSelect = { target -> navigateTab(activeTab.id, target) }
             )
+        }
+
+        if (activeTab.url != HOME_URL && activeTab.loadProgress in 1..99) {
+            LinearProgressIndicator(
+                progress = { activeTab.loadProgress / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            )
+        }
+
+        if (showFindBar && activeTab.url != HOME_URL) {
+            Surface(
+                tonalElevation = 4.dp,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BasicTextField(
+                        value = findQuery,
+                        onValueChange = { q ->
+                            findQuery = q
+                            val wv = webViews[activeTab.id]
+                            if (q.isEmpty()) wv?.clearMatches() else wv?.findAllAsync(q)
+                        },
+                        singleLine = true,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
+                        decorationBox = { inner ->
+                            if (findQuery.isEmpty()) {
+                                Text("Find in page...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            inner()
+                        },
+                        modifier = Modifier.weight(1f).padding(vertical = 4.dp)
+                    )
+                    IconButton(
+                        onClick = { webViews[activeTab.id]?.findNext(false) },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { webViews[activeTab.id]?.findNext(true) },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            showFindBar = false
+                            findQuery = ""
+                            webViews[activeTab.id]?.clearMatches()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close find", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
         }
 
         // Viewport (single pane or split screen)
@@ -1470,6 +1583,15 @@ fun BrowserPaneView(
                 if (wv.settings.textZoom != tab.textZoom) {
                     wv.settings.textZoom = tab.textZoom
                 }
+                val defaultUa = WebSettings.getDefaultUserAgent(wv.context)
+                    .replace("; wv", "")
+                    .replace("Version/4.0 ", "")
+                val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                val desiredUa = if (tab.desktopMode) desktopUa else defaultUa
+                if (wv.settings.userAgentString != desiredUa) {
+                    wv.settings.userAgentString = desiredUa
+                    wv.reload()
+                }
                 if (wv.url == null && tab.url != HOME_URL) {
                     wv.loadUrl(tab.url)
                 }
@@ -1560,6 +1682,29 @@ private fun createConfiguredWebView(
                 if (!title.isNullOrBlank()) {
                     onUpdateTab(tabId) { it.copy(title = title) }
                 }
+            }
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                onUpdateTab(tabId) { it.copy(loadProgress = newProgress) }
+            }
+        }
+
+        setDownloadListener { downloadUrl, userAgent, contentDisposition, mimetype, _ ->
+            try {
+                val request = DownloadManager.Request(Uri.parse(downloadUrl)).apply {
+                    val fileName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimetype)
+                    setTitle(fileName)
+                    setDescription("Downloading file...")
+                    addRequestHeader("User-Agent", userAgent)
+                    CookieManager.getInstance().getCookie(downloadUrl)?.let { addRequestHeader("Cookie", it) }
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                dm.enqueue(request)
+                Toast.makeText(context, "Downloading to Downloads...", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not start download", Toast.LENGTH_SHORT).show()
             }
         }
 

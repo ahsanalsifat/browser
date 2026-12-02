@@ -465,6 +465,21 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
     }
   });
 
+  webview.addEventListener('did-start-loading', () => {
+    tab.loading = true;
+    if (tab.id === activeTabId) syncLoadProgress(tab);
+  });
+
+  webview.addEventListener('did-stop-loading', () => {
+    tab.loading = false;
+    if (tab.id === activeTabId) syncLoadProgress(tab);
+  });
+
+  webview.addEventListener('found-in-page', (e) => {
+    if (tab.id !== activeTabId || !findCountEl || !e.result) return;
+    findCountEl.textContent = `${e.result.activeMatchOrdinal}/${e.result.matches}`;
+  });
+
   webview.addEventListener('did-fail-load', (e) => {
     if (!e.isMainFrame || e.errorCode === -3 || tab.frozen) return;
     if (navigator.onLine && /^https?:\/\//i.test(tab.url)) {
@@ -513,8 +528,9 @@ function activateTab(id) {
     }
   });
 
-  renderTabs();
+  scheduleRenderTabs();
   syncFloatingTabVisibility();
+  syncLoadProgress(tab);
   const activeEl = compactStrip.querySelector('.compact-tab.active');
   if (activeEl) activeEl.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
   if (tab.url.split('?')[0] === START_PAGE_URL) {
@@ -1531,6 +1547,89 @@ window.addEventListener('keydown', e => {
   } else if (e.key.toLowerCase() === 'r') {
     e.preventDefault();
     reloadTabSafe(tab);
+  } else if (e.key.toLowerCase() === 't') {
+    e.preventDefault();
+    createTab(START_PAGE_URL, activePane);
+  } else if (e.key.toLowerCase() === 'w') {
+    e.preventDefault();
+    closeTab(tab.id);
+  } else if (e.key.toLowerCase() === 'l') {
+    e.preventDefault();
+    activeUrlInput?.focus();
+    activeUrlInput?.select();
+  } else if (e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    openFindBar();
+  } else if (e.key === '[') {
+    e.preventDefault();
+    goBack();
+  } else if (e.key === ']') {
+    e.preventDefault();
+    goForward();
+  }
+});
+
+const loadProgressEl = document.getElementById('load-progress');
+const findBarEl = document.getElementById('find-bar');
+const findInputEl = document.getElementById('find-input');
+const findCountEl = document.getElementById('find-count');
+const btnFindPrev = document.getElementById('btn-find-prev');
+const btnFindNext = document.getElementById('btn-find-next');
+const btnFindClose = document.getElementById('btn-find-close');
+
+function syncLoadProgress(tab) {
+  if (!loadProgressEl) return;
+  loadProgressEl.hidden = !tab?.loading;
+}
+
+function openFindBar() {
+  if (!findBarEl) return;
+  findBarEl.hidden = false;
+  findInputEl?.focus();
+  findInputEl?.select();
+}
+
+function closeFindBar() {
+  if (!findBarEl) return;
+  findBarEl.hidden = true;
+  if (findCountEl) findCountEl.textContent = '';
+  const tab = tabs.find(t => t.id === activeTabId);
+  try { tab?.webview.stopFindInPage('clearSelection'); } catch {}
+}
+
+function runFindInPage(forward = true, findNext = false) {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const query = findInputEl?.value || '';
+  if (!tab || !query) {
+    if (findCountEl) findCountEl.textContent = '';
+    try { tab?.webview.stopFindInPage('clearSelection'); } catch {}
+    return;
+  }
+  try {
+    tab.webview.findInPage(query, { forward, findNext });
+  } catch {}
+}
+
+findInputEl?.addEventListener('input', () => runFindInPage(true, false));
+findInputEl?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    runFindInPage(!e.shiftKey, true);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeFindBar();
+  }
+});
+btnFindNext?.addEventListener('click', () => runFindInPage(true, true));
+btnFindPrev?.addEventListener('click', () => runFindInPage(false, true));
+btnFindClose?.addEventListener('click', closeFindBar);
+
+ipcRenderer.on('download-status', (_e, info) => {
+  if (!info?.fileName) return;
+  if (info.state === 'started') {
+    showVoiceToast(`Downloading ${info.fileName}...`, 4000);
+  } else if (info.state === 'completed') {
+    showVoiceToast(`Downloaded: ${info.fileName}`, 4000);
   }
 });
 

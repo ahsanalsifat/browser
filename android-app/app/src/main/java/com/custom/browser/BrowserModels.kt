@@ -49,7 +49,9 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val textZoom: Int = 100,
-    val isFrozen: Boolean = false
+    val isFrozen: Boolean = false,
+    val desktopMode: Boolean = false,
+    val loadProgress: Int = 100
 )
 
 data class DailyLink(

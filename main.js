@@ -286,6 +286,13 @@ app.on('web-contents-created', (_event, contents) => {
     }
     if (params.linkURL) {
       if (template.length) template.push({ type: 'separator' });
+      template.push({
+        label: 'Open Link in New Tab',
+        click: () => {
+          const hostWin = BrowserWindow.fromWebContents(contents) || BrowserWindow.getAllWindows()[0];
+          if (hostWin && !hostWin.isDestroyed()) hostWin.webContents.send('open-url-in-tab', params.linkURL);
+        }
+      });
       template.push({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
     }
     if (!template.length) {
@@ -339,6 +346,18 @@ app.whenReady().then(() => {
   );
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
   browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
+  browserSession.on('will-download', (_event, item) => {
+    const fileName = item.getFilename();
+    const hostWin = BrowserWindow.getAllWindows()[0];
+    if (hostWin && !hostWin.isDestroyed()) {
+      hostWin.webContents.send('download-status', { state: 'started', fileName });
+    }
+    item.once('done', (_e, state) => {
+      if (hostWin && !hostWin.isDestroyed()) {
+        hostWin.webContents.send('download-status', { state, fileName });
+      }
+    });
+  });
   createWindow();
   powerMonitor.on('resume', () => {
     BrowserWindow.getAllWindows().forEach(w => {

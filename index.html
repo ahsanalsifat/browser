@@ -78,6 +78,14 @@
   </dialog>
 
   <main id="viewport" class="viewport">
+    <div id="load-progress" class="load-progress" hidden></div>
+    <div id="find-bar" class="find-bar" hidden>
+      <input id="find-input" type="text" placeholder="Find in page..." autocomplete="off" />
+      <span id="find-count" class="find-count"></span>
+      <button id="btn-find-prev" type="button" title="Previous">&#9650;</button>
+      <button id="btn-find-next" type="button" title="Next">&#9660;</button>
+      <button id="btn-find-close" type="button" title="Close">&times;</button>
+    </div>
     <div id="pull-refresh-indicator" class="pull-refresh-indicator" hidden>
       <span class="pull-refresh-spinner">&#8635;</span>
     </div>
