@@ -58,11 +58,10 @@ let suggestionTimer = null;
 let activeUrlInput = null;
 
 const HISTORY_KEY = 'cb_browser_history_v1';
-const DAILY_LINKS_KEY = 'cb_daily_links_v2';
+const DAILY_LINKS_KEY = 'cb_daily_links_v3';
 const DEFAULT_LINKS = [
-  { name: 'Google', url: 'https://www.google.com' },
-  { name: 'YouTube', url: 'https://www.youtube.com' },
-  { name: 'GitHub', url: 'https://github.com' }
+  { name: 'ChatGPT', url: 'https://chatgpt.com' },
+  { name: 'Gemini', url: 'https://gemini.google.com' }
 ];
 
 /* ── helpers ─────────────────────────────────────────── */

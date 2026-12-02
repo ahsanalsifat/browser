@@ -61,12 +61,11 @@ data class DailyLink(
 
 object LinksStorage {
     private const val PREFS_NAME = "cb_daily_links_prefs"
-    private const val KEY_LINKS = "daily_links_v2"
+    private const val KEY_LINKS = "daily_links_v3"
 
     private val defaultLinks = listOf(
-        DailyLink("Google", "https://www.google.com"),
-        DailyLink("YouTube", "https://www.youtube.com"),
-        DailyLink("GitHub", "https://github.com")
+        DailyLink("ChatGPT", "https://chatgpt.com"),
+        DailyLink("Gemini", "https://gemini.google.com")
     )
 
     fun load(context: Context): List<DailyLink> {
