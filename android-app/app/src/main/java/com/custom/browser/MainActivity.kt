@@ -889,7 +889,7 @@ fun CustomBrowserApp() {
                     dailyLinks.removeAt(idx)
                     LinksStorage.save(context, dailyLinks)
                 },
-                onActivatePane = { activateTab(leftTab.id) }
+                onActivatePane = { if (activeTabId != leftTab.id) activateTab(leftTab.id) }
             )
         } else if (useSideBySide) {
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -905,7 +905,7 @@ fun CustomBrowserApp() {
                         dailyLinks.removeAt(idx)
                         LinksStorage.save(context, dailyLinks)
                     },
-                    onActivatePane = { activateTab(leftTab.id) }
+                    onActivatePane = { if (activeTabId != leftTab.id) activateTab(leftTab.id) }
                 )
                 Box(
                     modifier = Modifier
@@ -925,7 +925,7 @@ fun CustomBrowserApp() {
                         dailyLinks.removeAt(idx)
                         LinksStorage.save(context, dailyLinks)
                     },
-                    onActivatePane = { activateTab(rightTab.id) }
+                    onActivatePane = { if (activeTabId != rightTab.id) activateTab(rightTab.id) }
                 )
             }
         } else {
@@ -942,7 +942,7 @@ fun CustomBrowserApp() {
                         dailyLinks.removeAt(idx)
                         LinksStorage.save(context, dailyLinks)
                     },
-                    onActivatePane = { activateTab(leftTab.id) }
+                    onActivatePane = { if (activeTabId != leftTab.id) activateTab(leftTab.id) }
                 )
                 Box(
                     modifier = Modifier
@@ -962,7 +962,7 @@ fun CustomBrowserApp() {
                         dailyLinks.removeAt(idx)
                         LinksStorage.save(context, dailyLinks)
                     },
-                    onActivatePane = { activateTab(rightTab.id) }
+                    onActivatePane = { if (activeTabId != rightTab.id) activateTab(rightTab.id) }
                 )
             }
         }
@@ -1494,12 +1494,14 @@ private fun createConfiguredWebView(
         )
         setLayerType(View.LAYER_TYPE_NONE, null)
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-        overScrollMode = View.OVER_SCROLL_NEVER
+        isFocusable = true
+        isFocusableInTouchMode = true
+        isLongClickable = true
+        isHapticFeedbackEnabled = true
         isVerticalScrollBarEnabled = true
         isScrollbarFadingEnabled = true
         scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
-        isFocusable = true
-        isFocusableInTouchMode = true
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true

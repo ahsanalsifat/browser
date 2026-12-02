@@ -3,5 +3,6 @@
     <style name="Theme.CustomBrowser" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>
