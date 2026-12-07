@@ -3,6 +3,7 @@
   "version": "1.0.89",
   "description": "A clean, fast web browser with split-screen, floating tools, and tab management",
   "main": "main.js",
+  "repository": "https://github.com/ahsanalsifat/browser",
   "scripts": {
     "start": "electron .",
     "build:mac": "electron-builder --mac",
