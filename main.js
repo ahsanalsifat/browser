@@ -321,6 +321,7 @@ function isGoogleAuthUrl(url) {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
+  try { contents.setBackgroundThrottling(true); } catch {}
   const applyPinchZoom = () => {
     try { contents.setVisualZoomLevelLimits(1, 3); } catch {}
   };
@@ -392,12 +393,49 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 
+const BLOCKED_TRACKER_DOMAINS = new Set([
+  'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
+  'google-analytics.com', 'googletagmanager.com', 'googletagservices.com',
+  'adservice.google.com', 'pagead2.googlesyndication.com',
+  'ads.pubmatic.com', 'adnxs.com', 'rubiconproject.com', 'openx.net',
+  'criteo.com', 'criteo.net', 'taboola.com', 'outbrain.com',
+  'scorecardresearch.com', 'quantserve.com', 'moatads.com',
+  'amazon-adsystem.com', 'facebook.net', 'connect.facebook.net',
+  'analytics.twitter.com', 'ads-twitter.com', 'hotjar.com',
+  'mixpanel.com', 'segment.io', 'segment.com', 'amplitude.com',
+  'sentry.io', 'bugsnag.com', 'newrelic.com', 'nr-data.net'
+]);
+
+function isBlockedTrackerUrl(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (BLOCKED_TRACKER_DOMAINS.has(host)) return true;
+    const parts = host.split('.');
+    for (let i = 1; i < parts.length - 1; i++) {
+      if (BLOCKED_TRACKER_DOMAINS.has(parts.slice(i).join('.'))) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 app.whenReady().then(() => {
   const cleanUa = getCleanChromeUa();
   const firefoxUa = getFirefoxAuthUa();
   app.userAgentFallback = cleanUa;
   const browserSession = session.fromPartition('persist:browser');
   browserSession.setUserAgent(cleanUa, 'en-US,en');
+  browserSession.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*'] },
+    (details, callback) => {
+      if (details.resourceType !== 'mainFrame' && isBlockedTrackerUrl(details.url)) {
+        callback({ cancel: true });
+        return;
+      }
+      callback({});
+    }
+  );
   browserSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*', 'https://*.openai.com/*', 'https://gemini.google.com/*', 'https://accounts.google.com/*', 'https://*.accounts.google.com/*'] },
     (details, callback) => {

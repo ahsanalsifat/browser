@@ -421,7 +421,8 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
 
   const tab = {
     id, title: 'New Tab', customTitle: null, url, pane, webview, favicon: null,
-    pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false, zoomFactor: 1, frozen: false
+    pendingHistoryDirection: null, animationTimer: null, swipeDisabled: false, zoomFactor: 1, frozen: false,
+    sleeping: false, lastActiveAt: Date.now()
   };
 
   webview.addEventListener('focus', () => {
@@ -622,11 +623,45 @@ function activateTab(id) {
     paneRight.classList.remove('hidden');
   }
 
+  const TAB_SLEEP_IDLE_MS = 5 * 60 * 1000;
+
+  function sleepTab(tab) {
+    if (!tab || tab.sleeping || tab.frozen) return;
+    if (!tab.url || tab.url === 'about:blank' || tab.url.startsWith('file://')) return;
+    tab.sleeping = true;
+    try { tab.webview.src = 'about:blank'; } catch {}
+    scheduleRenderTabs();
+  }
+
+  function wakeTab(tab) {
+    if (!tab) return;
+    tab.lastActiveAt = Date.now();
+    if (!tab.sleeping) return;
+    tab.sleeping = false;
+    if (tab.url && tab.url !== 'about:blank') {
+      try { tab.webview.loadURL(tab.url); } catch {}
+    }
+    scheduleRenderTabs();
+  }
+
+  setInterval(() => {
+    const now = Date.now();
+    tabs.forEach(t => {
+      const isVisible = t.id === activeTabs.left || (splitMode && t.id === activeTabs.right);
+      if (isVisible || t.sleeping || t.frozen) return;
+      if (t.webview?.dataset?.playing === '1') return;
+      if (now - (t.lastActiveAt || now) >= TAB_SLEEP_IDLE_MS) {
+        sleepTab(t);
+      }
+    });
+  }, 60 * 1000);
+
   tabs.forEach(t => {
     if (t.pane === tab.pane) {
       t.webview.classList.toggle('active', t.id === id);
     }
   });
+  wakeTab(tab);
 
   scheduleRenderTabs();
   syncFloatingTabVisibility();
