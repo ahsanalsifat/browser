@@ -67,7 +67,8 @@ function createWindow() {
       contextIsolation: false,
       webviewTag: true,
       spellcheck: false,
-      backgroundThrottling: false
+      // Keep background pages from competing with the selected page for CPU.
+      backgroundThrottling: true
     }
   });
 
@@ -321,6 +322,7 @@ function isGoogleAuthUrl(url) {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
+  try { contents.setBackgroundThrottling(true); } catch {}
   try { contents.setBackgroundThrottling(true); } catch {}
   const applyPinchZoom = () => {
     try { contents.setVisualZoomLevelLimits(1, 3); } catch {}

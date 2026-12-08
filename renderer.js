@@ -414,7 +414,7 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
   webview.setAttribute('allowpopups', '');
   webview.setAttribute('partition', 'persist:browser');
   webview.setAttribute('preload', WEBVIEW_PRELOAD_URL);
-  webview.setAttribute('webpreferences', 'spellcheck=no');
+  webview.setAttribute('webpreferences', 'spellcheck=no,backgroundThrottling=yes');
 
   const targetPane = pane === 'right' ? paneRight : paneLeft;
   targetPane.appendChild(webview);
@@ -469,12 +469,9 @@ function createTab(url = START_PAGE_URL, pane = activePane) {
           return false;
         }
         window.addEventListener('wheel', function(e) {
-          if (e.ctrlKey || e.metaKey) return;
-          if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.6 || Math.abs(e.deltaX) < 6) {
-            accX = 0;
-            return;
-          }
-          if (canScrollHoriz(e.target, e.deltaX)) {
+          // Vertical scrolling is the common path: leave it to Chromium without
+          // walking the page DOM or scheduling gesture-reset timers.
+          if (e.ctrlKey || e.metaKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.6 || Math.abs(e.deltaX) < 6) {
             accX = 0;
             return;
           }
@@ -896,13 +893,14 @@ function showTabMenu(event, tab, startRename) {
 /* ── render Safari-style compact tab strip ──────────────── */
 function renderTabs() {
   const prevScrollLeft = compactStrip.scrollLeft;
-  compactStrip.innerHTML = '';
+  const fragment = document.createDocumentFragment();
   activeUrlInput = null;
 
   tabs.forEach(tab => {
     const isActive = tab.id === activeTabId;
     const el = document.createElement('div');
     el.className = `compact-tab ${isActive ? 'active' : ''}`;
+    el.dataset.tabId = tab.id;
     el.title = 'Right-click for tab options; double-click to rename';
 
     const leadingControl = document.createElement('span');
@@ -1052,8 +1050,9 @@ function renderTabs() {
       });
     });
 
-    compactStrip.appendChild(el);
+    fragment.appendChild(el);
   });
+  compactStrip.replaceChildren(fragment);
   compactStrip.scrollLeft = prevScrollLeft;
 }
 
@@ -1795,15 +1794,13 @@ window.addEventListener('wheel', e => {
     return;
   }
   if (e.target && e.target.closest && e.target.closest('.compact-strip')) return;
+  const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+  // Ordinary page scroll stays entirely in Chromium's passive scroll path.
+  if (ax <= ay * 1.6 || ax < 6) return;
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab || tab.swipeDisabled) return;
   const now = Date.now();
   if (now - lastSwipe < 650) return;
-  const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
-  if (ax <= ay * 1.6 || ax < 6) {
-    hostSwipeAccX = 0;
-    return;
-  }
   hostSwipeAccX += e.deltaX;
   clearTimeout(hostSwipeTimer);
   hostSwipeTimer = setTimeout(() => { hostSwipeAccX = 0; }, 160);
